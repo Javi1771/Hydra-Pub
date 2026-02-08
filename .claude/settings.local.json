@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__context7__query-docs",
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)",
+      "mcp__context7__resolve-library-id",
+      "Bash(cd:*)",
+      "Bash(del \"C:\\\\Users\\\\Carlos Adrian\\\\Documents\\\\GitHub\\\\hydra1.0\\\\db\\\\schema\\\\profiles.ts\")"
+    ]
+  }
+}
