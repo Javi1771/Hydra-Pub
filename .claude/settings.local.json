@@ -1,7 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx -y @anthropic-ai/claude-code@latest mcp add supabase -- npx -y @supabase/mcp-server-supabase@latest --project-ref carjguflhcbqtfwjlmwy)"
+      "mcp__context7__query-docs",
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)",
+      "mcp__context7__resolve-library-id",
+      "Bash(cd:*)",
+      "Bash(del \"C:\\\\Users\\\\Carlos Adrian\\\\Documents\\\\GitHub\\\\hydra1.0\\\\db\\\\schema\\\\profiles.ts\")"
     ]
   },
   "enabledMcpjsonServers": [
