@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function Home() {
@@ -22,6 +23,12 @@ export default async function Home() {
             </span>
           </p>
         </div>
+        <Link
+          href="/registro-socios"
+          className="rounded bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700"
+        >
+          Registro de Socios
+        </Link>
       </main>
     </div>
   );

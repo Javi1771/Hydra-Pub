@@ -3,5 +3,9 @@
     "allow": [
       "Bash(npx -y @anthropic-ai/claude-code@latest mcp add supabase -- npx -y @supabase/mcp-server-supabase@latest --project-ref carjguflhcbqtfwjlmwy)"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "supabase"
+  ],
+  "enableAllProjectMcpServers": true
 }
