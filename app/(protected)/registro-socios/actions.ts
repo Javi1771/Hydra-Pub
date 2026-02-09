@@ -25,6 +25,28 @@ export async function verificarCurp(
   return { existe: data !== null && data.length > 0 };
 }
 
+export async function verificarRfc(
+  rfc: string
+): Promise<{ existe: boolean; error?: string }> {
+  if (!rfc || rfc.length < 12 || rfc.length > 13) {
+    return { existe: false, error: "El RFC debe tener 12 o 13 caracteres." };
+  }
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("hydra_socio_data")
+    .select("id")
+    .eq("rfc", rfc.toUpperCase())
+    .limit(1);
+
+  if (error) {
+    return { existe: false, error: `Error al verificar RFC: ${error.message}` };
+  }
+
+  return { existe: data !== null && data.length > 0 };
+}
+
 export async function obtenerSiguienteFolio(): Promise<string> {
   const supabase = await createClient();
 
@@ -96,6 +118,18 @@ export async function registrarSocio(
       error: "El CURP ya se encuentra registrado en el sistema.",
       fieldErrors: { curp: ["Este CURP ya está registrado."] },
     };
+  }
+
+  // Verify RFC is not duplicated server-side (only if provided)
+  if (rfc) {
+    const rfcCheck = await verificarRfc(rfc);
+    if (rfcCheck.existe) {
+      return {
+        success: false,
+        error: "El RFC ya se encuentra registrado en el sistema.",
+        fieldErrors: { rfc: ["Este RFC ya está registrado."] },
+      };
+    }
   }
 
   const supabase = await createClient();

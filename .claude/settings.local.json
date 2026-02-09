@@ -10,7 +10,8 @@
       "Bash(npm uninstall:*)",
       "Bash(npx next build)",
       "mcp__atlassian__editJiraIssue",
-      "mcp__atlassian__transitionJiraIssue"
+      "mcp__atlassian__transitionJiraIssue",
+      "mcp__atlassian__getJiraIssue"
     ]
   },
   "enableAllProjectMcpServers": true,

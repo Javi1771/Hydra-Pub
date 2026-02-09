@@ -2,8 +2,9 @@
 
 import { useActionState, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { registrarSocio, verificarCurp } from "./actions";
+import { registrarSocio, verificarCurp, verificarRfc } from "./actions";
 import { registroSocioSchema } from "./schema";
+import { DocumentUpload } from "@/components/document-upload";
 import type { RegistroResult } from "./actions";
 
 const LocationMap = dynamic(() => import("./location-map"), {
@@ -63,6 +64,8 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
   const [huellaHash, setHuellaHash] = useState("");
   const [curpStatus, setCurpStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [curpMessage, setCurpMessage] = useState("");
+  const [rfcStatus, setRfcStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
+  const [rfcMessage, setRfcMessage] = useState("");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
   const [geocodedPosition, setGeocodedPosition] = useState<{ lat: number; lng: number } | null>(null);
@@ -131,6 +134,33 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
     }
   };
 
+  const handleRfcBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
+    const value = e.target.value.trim().toUpperCase();
+    if (value) validateField("rfc", value);
+
+    if (value.length < 12) {
+      setRfcStatus("idle");
+      setRfcMessage("");
+      return;
+    }
+
+    setRfcStatus("checking");
+    setRfcMessage("");
+
+    const result = await verificarRfc(value);
+
+    if (result.error) {
+      setRfcStatus("error");
+      setRfcMessage(result.error);
+    } else if (result.existe) {
+      setRfcStatus("duplicate");
+      setRfcMessage("Este RFC ya se encuentra registrado en el sistema.");
+    } else {
+      setRfcStatus("valid");
+      setRfcMessage("RFC disponible.");
+    }
+  };
+
   const handleDomicilioBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
     handleBlur(e);
     const address = e.target.value.trim();
@@ -164,6 +194,8 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
     if (allErrors[name]) return inputError;
     if (name === "curp" && curpStatus === "duplicate") return inputError;
     if (name === "curp" && curpStatus === "valid") return inputSuccess;
+    if (name === "rfc" && rfcStatus === "duplicate") return inputError;
+    if (name === "rfc" && rfcStatus === "valid") return inputSuccess;
     return inputNormal;
   };
 
@@ -377,12 +409,32 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
             type="text"
             id="rfc"
             name="rfc"
-            placeholder="13 caracteres"
+            placeholder="12-13 caracteres"
             maxLength={13}
-            onBlur={handleBlur}
+            onBlur={handleRfcBlur}
             className={getInputClass("rfc")}
             style={{ textTransform: "uppercase" }}
           />
+          {rfcStatus === "checking" && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-zinc-400" />
+              Verificando disponibilidad...
+            </p>
+          )}
+          {rfcStatus === "duplicate" && (
+            <p className="mt-1 text-xs text-red-600 dark:text-red-400">{rfcMessage}</p>
+          )}
+          {rfcStatus === "valid" && !allErrors.rfc && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              {rfcMessage}
+            </p>
+          )}
+          {rfcStatus === "error" && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{rfcMessage}</p>
+          )}
           <FieldError errors={allErrors.rfc} />
         </div>
       </section>
@@ -391,46 +443,13 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
       <section className="space-y-4">
         <SectionTitle>Documentos</SectionTitle>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Sube los documentos del socio en formato PDF o imagen (JPG, PNG).
+          Sube los documentos del socio en formato PDF o imagen (JPG, PNG). Puedes arrastrar archivos o hacer clic para seleccionarlos.
         </p>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div>
-            <label htmlFor="acta_nacimiento" className={labelClass}>
-              Acta de nacimiento
-            </label>
-            <input
-              type="file"
-              id="acta_nacimiento"
-              name="acta_nacimiento"
-              accept=".pdf,.jpg,.jpeg,.png"
-              className={inputNormal}
-            />
-          </div>
-          <div>
-            <label htmlFor="ine" className={labelClass}>
-              INE
-            </label>
-            <input
-              type="file"
-              id="ine"
-              name="ine"
-              accept=".pdf,.jpg,.jpeg,.png"
-              className={inputNormal}
-            />
-          </div>
-          <div>
-            <label htmlFor="documento_curp" className={labelClass}>
-              Documento CURP
-            </label>
-            <input
-              type="file"
-              id="documento_curp"
-              name="documento_curp"
-              accept=".pdf,.jpg,.jpeg,.png"
-              className={inputNormal}
-            />
-          </div>
+          <DocumentUpload name="acta_nacimiento" label="Acta de nacimiento" />
+          <DocumentUpload name="ine" label="INE" />
+          <DocumentUpload name="documento_curp" label="Documento CURP" />
         </div>
       </section>
 
@@ -498,7 +517,7 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
       <div className="border-t border-zinc-200 pt-6 dark:border-zinc-700">
         <button
           type="submit"
-          disabled={isPending || curpStatus === "duplicate"}
+          disabled={isPending || curpStatus === "duplicate" || rfcStatus === "duplicate"}
           className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isPending ? (
