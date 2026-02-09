@@ -6,11 +6,15 @@
       "Bash(npx tsc:*)",
       "mcp__context7__resolve-library-id",
       "Bash(cd:*)",
-      "Bash(del \"C:\\\\Users\\\\Carlos Adrian\\\\Documents\\\\GitHub\\\\hydra1.0\\\\db\\\\schema\\\\profiles.ts\")"
+      "Bash(del \"C:\\\\Users\\\\Carlos Adrian\\\\Documents\\\\GitHub\\\\hydra1.0\\\\db\\\\schema\\\\profiles.ts\")",
+      "Bash(npm uninstall:*)",
+      "Bash(npx next build)",
+      "mcp__atlassian__editJiraIssue",
+      "mcp__atlassian__transitionJiraIssue"
     ]
   },
+  "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
     "supabase"
-  ],
-  "enableAllProjectMcpServers": true
+  ]
 }

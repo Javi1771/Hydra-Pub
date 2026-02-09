@@ -1,6 +1,29 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { registroSocioSchema } from "./schema";
+
+export async function verificarCurp(
+  curp: string
+): Promise<{ existe: boolean; error?: string }> {
+  if (!curp || curp.length !== 18) {
+    return { existe: false, error: "El CURP debe tener 18 caracteres." };
+  }
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("citizens")
+    .select("id")
+    .eq("curp", curp.toUpperCase())
+    .limit(1);
+
+  if (error) {
+    return { existe: false, error: `Error al verificar CURP: ${error.message}` };
+  }
+
+  return { existe: data !== null && data.length > 0 };
+}
 
 export async function obtenerSiguienteFolio(): Promise<string> {
   const supabase = await createClient();
@@ -22,45 +45,72 @@ export async function obtenerSiguienteFolio(): Promise<string> {
   return `HY-${siguienteNumero}`;
 }
 
-interface RegistroResult {
+export interface RegistroResult {
   success: boolean;
   error?: string;
+  fieldErrors?: Record<string, string[]>;
   folio?: string;
 }
 
 export async function registrarSocio(
   formData: FormData
 ): Promise<RegistroResult> {
-  const supabase = await createClient();
+  const raw = {
+    folio: formData.get("folio") as string,
+    nombre: formData.get("nombre") as string,
+    apellidos: formData.get("apellidos") as string,
+    curp: ((formData.get("curp") as string) || "").toUpperCase(),
+    fecha_nacimiento: formData.get("fecha_nacimiento") as string,
+    domicilio: formData.get("domicilio") as string,
+    telefono: formData.get("telefono") as string,
+    email: (formData.get("email") as string) || "",
+    rfc: ((formData.get("rfc") as string) || "").toUpperCase(),
+    huella_hash: (formData.get("huella_hash") as string) || "",
+    latitud: (formData.get("latitud") as string) || "",
+    longitud: (formData.get("longitud") as string) || "",
+  };
 
-  const folio = formData.get("folio") as string;
-  const nombre = formData.get("nombre") as string;
-  const apellidos = formData.get("apellidos") as string;
-  const curp = formData.get("curp") as string;
-  const fechaNacimiento = formData.get("fecha_nacimiento") as string;
-  const domicilio = formData.get("domicilio") as string;
-  const telefono = formData.get("telefono") as string;
-  const email = (formData.get("email") as string) || null;
-  const rfc = (formData.get("rfc") as string) || null;
-  const huellaHash = (formData.get("huella_hash") as string) || null;
+  const parsed = registroSocioSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as string;
+      if (!fieldErrors[key]) fieldErrors[key] = [];
+      fieldErrors[key].push(issue.message);
+    }
+    return {
+      success: false,
+      error: "Por favor corrige los errores en el formulario.",
+      fieldErrors,
+    };
+  }
+
+  const { folio, nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, rfc, huella_hash, latitud, longitud } = parsed.data;
+
+  // Verify CURP is not duplicated server-side
+  const curpCheck = await verificarCurp(curp);
+  if (curpCheck.existe) {
+    return {
+      success: false,
+      error: "El CURP ya se encuentra registrado en el sistema.",
+      fieldErrors: { curp: ["Este CURP ya está registrado."] },
+    };
+  }
+
+  const supabase = await createClient();
 
   const actaNacimiento = formData.get("acta_nacimiento") as File | null;
   const ine = formData.get("ine") as File | null;
   const documentoCurp = formData.get("documento_curp") as File | null;
 
-  if (!folio || !nombre || !apellidos || !curp || !fechaNacimiento || !domicilio || !telefono) {
-    return { success: false, error: "Faltan campos obligatorios." };
-  }
-
   try {
-    // Upload documents in parallel
     const [actaUrl, ineUrl, curpUrl] = await Promise.all([
       subirDocumento(supabase, actaNacimiento, folio, "acta_nacimiento"),
       subirDocumento(supabase, ine, folio, "ine"),
       subirDocumento(supabase, documentoCurp, folio, "documento_curp"),
     ]);
 
-    // Insert into citizens
     const { data: citizen, error: citizenError } = await supabase
       .from("citizens")
       .insert({
@@ -68,10 +118,10 @@ export async function registrarSocio(
         nombre,
         apellidos,
         curp,
-        fecha_nacimiento: fechaNacimiento,
+        fecha_nacimiento,
         domicilio,
         telefono,
-        email,
+        email: email || null,
         fuente: "HYDRA",
         photo_url: "",
       })
@@ -84,7 +134,6 @@ export async function registrarSocio(
 
     const citizenId = citizen.id;
 
-    // Insert into citizen_roles and hydra_socio_data in parallel
     const [rolesResult, socioDataResult] = await Promise.all([
       supabase.from("citizen_roles").insert({
         citizen_id: citizenId,
@@ -93,11 +142,13 @@ export async function registrarSocio(
       }),
       supabase.from("hydra_socio_data").insert({
         citizen_id: citizenId,
-        rfc,
+        rfc: rfc || null,
         acta_nacimiento_url: actaUrl,
         ine_url: ineUrl,
         documento_curp_url: curpUrl,
-        huella_hash: huellaHash,
+        huella_hash: huella_hash || null,
+        latitud: typeof latitud === "number" ? latitud : null,
+        longitud: typeof longitud === "number" ? longitud : null,
       }),
     ]);
 
