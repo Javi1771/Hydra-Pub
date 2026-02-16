@@ -11,7 +11,9 @@
       "Bash(npx next build)",
       "mcp__atlassian__editJiraIssue",
       "mcp__atlassian__transitionJiraIssue",
-      "mcp__atlassian__getJiraIssue"
+      "mcp__atlassian__getJiraIssue",
+      "mcp__supabase__execute_sql",
+      "mcp__supabase__get_project_url"
     ]
   },
   "enableAllProjectMcpServers": true,
