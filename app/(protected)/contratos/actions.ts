@@ -1,0 +1,264 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import { registroContratoSchema } from "./schema";
+
+export interface ContratoResult {
+  success: boolean;
+  error?: string;
+  fieldErrors?: Record<string, string[]>;
+  numero_contrato?: string;
+}
+
+export interface SocioBusqueda {
+  id: string;
+  folio: string;
+  nombre: string;
+  apellidos: string;
+  curp: string;
+  telefono: string;
+}
+
+export interface EstadisticasContratos {
+  total: number;
+  activos: number;
+  esteMes: number;
+}
+
+export interface ContratoListItem {
+  id: string;
+  numero_contrato: string;
+  direccion_suministro: string;
+  estado: string;
+  created_at: string;
+  citizen: {
+    nombre: string;
+    apellidos: string;
+    folio: string;
+  } | null;
+}
+
+export async function obtenerSiguienteContrato(): Promise<string> {
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from("contratos")
+    .select("numero_contrato")
+    .like("numero_contrato", "CTR-%")
+    .order("numero_contrato", { ascending: false })
+    .limit(1);
+
+  if (!data || data.length === 0) {
+    return "CTR-0001";
+  }
+
+  const ultimo = data[0].numero_contrato as string;
+  const numero = parseInt(ultimo.replace("CTR-", ""), 10);
+  const siguiente = (numero + 1).toString().padStart(4, "0");
+  return `CTR-${siguiente}`;
+}
+
+export async function buscarSocios(query: string): Promise<SocioBusqueda[]> {
+  if (!query || query.trim().length < 2) return [];
+
+  const supabase = await createClient();
+  const q = query.trim();
+
+  const { data, error } = await supabase
+    .from("citizens")
+    .select("id, folio, nombre, apellidos, curp, telefono")
+    .or(
+      `nombre.ilike.%${q}%,apellidos.ilike.%${q}%,curp.ilike.%${q}%,folio.ilike.%${q}%`
+    )
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (error) return [];
+  return data ?? [];
+}
+
+export async function obtenerEstadisticasContratos(): Promise<EstadisticasContratos> {
+  const supabase = await createClient();
+
+  const { count: total } = await supabase
+    .from("contratos")
+    .select("*", { count: "exact", head: true });
+
+  const { count: activos } = await supabase
+    .from("contratos")
+    .select("*", { count: "exact", head: true })
+    .eq("estado", "activo");
+
+  const inicioMes = new Date();
+  inicioMes.setDate(1);
+  inicioMes.setHours(0, 0, 0, 0);
+
+  const { count: esteMes } = await supabase
+    .from("contratos")
+    .select("*", { count: "exact", head: true })
+    .gte("created_at", inicioMes.toISOString());
+
+  return {
+    total: total ?? 0,
+    activos: activos ?? 0,
+    esteMes: esteMes ?? 0,
+  };
+}
+
+export async function obtenerContratos(): Promise<ContratoListItem[]> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("contratos")
+    .select("id, numero_contrato, direccion_suministro, estado, created_at, citizen_id")
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error || !data) return [];
+
+  const citizenIds = [...new Set(data.map((c) => c.citizen_id))];
+  const { data: citizens } = await supabase
+    .from("citizens")
+    .select("id, nombre, apellidos, folio")
+    .in("id", citizenIds);
+
+  const citizenMap = new Map(
+    (citizens ?? []).map((c) => [c.id, { nombre: c.nombre, apellidos: c.apellidos, folio: c.folio }])
+  );
+
+  return data.map((contrato) => ({
+    id: contrato.id,
+    numero_contrato: contrato.numero_contrato,
+    direccion_suministro: contrato.direccion_suministro,
+    estado: contrato.estado,
+    created_at: contrato.created_at,
+    citizen: citizenMap.get(contrato.citizen_id) ?? null,
+  }));
+}
+
+export async function registrarContrato(
+  formData: FormData
+): Promise<ContratoResult> {
+  const raw = {
+    numero_contrato: formData.get("numero_contrato") as string,
+    citizen_id: formData.get("citizen_id") as string,
+    direccion_suministro: formData.get("direccion_suministro") as string,
+    latitud: (formData.get("latitud") as string) || "",
+    longitud: (formData.get("longitud") as string) || "",
+    numero_serie: formData.get("numero_serie") as string,
+    lectura_inicial: (formData.get("lectura_inicial") as string) || "0",
+  };
+
+  const parsed = registroContratoSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as string;
+      if (!fieldErrors[key]) fieldErrors[key] = [];
+      fieldErrors[key].push(issue.message);
+    }
+    return {
+      success: false,
+      error: "Por favor corrige los errores en el formulario.",
+      fieldErrors,
+    };
+  }
+
+  const {
+    numero_contrato,
+    citizen_id,
+    direccion_suministro,
+    latitud,
+    longitud,
+    numero_serie,
+    lectura_inicial,
+  } = parsed.data;
+
+  const supabase = await createClient();
+
+  // Guardar firma como base64 directamente en la BD
+  const firmaBase64 = formData.get("firma_base64") as string | null;
+  const firmaData = firmaBase64 && firmaBase64.length > 0 ? firmaBase64 : null;
+
+  // Upload foto medidor if provided
+  const fotoMedidor = formData.get("foto_medidor") as File | null;
+  let fotoMedidorUrl: string | null = null;
+
+  if (fotoMedidor && fotoMedidor.size > 0) {
+    try {
+      const extension = fotoMedidor.name.split(".").pop() || "jpg";
+      const path = `${numero_contrato}/medidor.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("contratos")
+        .upload(path, fotoMedidor, { upsert: true });
+
+      if (!uploadError) {
+        const { data: urlData } = supabase.storage
+          .from("contratos")
+          .getPublicUrl(path);
+        fotoMedidorUrl = urlData.publicUrl;
+      }
+    } catch {
+      // Continue without photo if upload fails
+    }
+  }
+
+  try {
+    // Insert contrato
+    const { data: contrato, error: contratoError } = await supabase
+      .from("contratos")
+      .insert({
+        numero_contrato,
+        citizen_id,
+        direccion_suministro,
+        latitud: typeof latitud === "number" ? latitud : null,
+        longitud: typeof longitud === "number" ? longitud : null,
+        estado: "activo",
+        firma_url: firmaData,
+        contrato_pdf_url: null,
+      })
+      .select("id")
+      .single();
+
+    if (contratoError) {
+      if (contratoError.message.includes("unique") || contratoError.message.includes("duplicate")) {
+        return {
+          success: false,
+          error: "El número de contrato ya existe.",
+          fieldErrors: { numero_contrato: ["Este número de contrato ya está registrado."] },
+        };
+      }
+      return { success: false, error: `Error al registrar contrato: ${contratoError.message}` };
+    }
+
+    // Insert medidor
+    const { error: medidorError } = await supabase
+      .from("medidores")
+      .insert({
+        contrato_id: contrato.id,
+        numero_serie,
+        lectura_inicial,
+        foto_medidor_url: fotoMedidorUrl,
+      });
+
+    if (medidorError) {
+      if (medidorError.message.includes("unique") || medidorError.message.includes("duplicate")) {
+        // Rollback contrato
+        await supabase.from("contratos").delete().eq("id", contrato.id);
+        return {
+          success: false,
+          error: "El número de serie del medidor ya existe.",
+          fieldErrors: { numero_serie: ["Este número de serie ya está registrado."] },
+        };
+      }
+      return { success: false, error: `Error al registrar medidor: ${medidorError.message}` };
+    }
+
+    return { success: true, numero_contrato };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Error desconocido";
+    return { success: false, error: message };
+  }
+}

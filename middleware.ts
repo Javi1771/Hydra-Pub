@@ -42,7 +42,16 @@ export async function middleware(request: NextRequest) {
 
   // Rutas protegidas
   const isProtectedRoute = pathname.startsWith('/dashboard') ||
-                           pathname.startsWith('/admin')
+                           pathname.startsWith('/admin') ||
+                           pathname.startsWith('/contratos') ||
+                           pathname.startsWith('/registro-socios')
+
+  // Raíz: redirigir según autenticación
+  if (pathname === '/') {
+    const url = request.nextUrl.clone()
+    url.pathname = user ? '/dashboard' : '/login'
+    return NextResponse.redirect(url)
+  }
 
   // Si no hay usuario y trata de acceder a ruta protegida
   if (!user && isProtectedRoute) {
@@ -63,8 +72,11 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/',
     '/dashboard/:path*',
     '/admin/:path*',
+    '/contratos/:path*',
+    '/registro-socios/:path*',
     '/login',
     '/register',
     '/forgot-password',

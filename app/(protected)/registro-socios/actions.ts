@@ -201,6 +201,63 @@ export async function registrarSocio(
   }
 }
 
+// ── Stats y búsqueda ──
+
+export interface EstadisticasSocios {
+  total: number;
+  esteMes: number;
+}
+
+export interface SocioBusqueda {
+  id: string;
+  folio: string;
+  nombre: string;
+  apellidos: string;
+  curp: string;
+  telefono: string;
+}
+
+export async function obtenerEstadisticasSocios(): Promise<EstadisticasSocios> {
+  const supabase = await createClient();
+
+  const { count: total } = await supabase
+    .from("citizens")
+    .select("*", { count: "exact", head: true });
+
+  const inicioMes = new Date();
+  inicioMes.setDate(1);
+  inicioMes.setHours(0, 0, 0, 0);
+
+  const { count: esteMes } = await supabase
+    .from("citizens")
+    .select("*", { count: "exact", head: true })
+    .gte("created_at", inicioMes.toISOString());
+
+  return {
+    total: total ?? 0,
+    esteMes: esteMes ?? 0,
+  };
+}
+
+export async function buscarSocios(query: string): Promise<SocioBusqueda[]> {
+  if (!query || query.trim().length < 2) return [];
+
+  const supabase = await createClient();
+  const q = query.trim();
+
+  const { data, error } = await supabase
+    .from("citizens")
+    .select("id, folio, nombre, apellidos, curp, telefono")
+    .or(
+      `nombre.ilike.%${q}%,apellidos.ilike.%${q}%,curp.ilike.%${q}%,folio.ilike.%${q}%`
+    )
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (error) return [];
+  return data ?? [];
+}
+
 async function subirDocumento(
   supabase: Awaited<ReturnType<typeof createClient>>,
   file: File | null,

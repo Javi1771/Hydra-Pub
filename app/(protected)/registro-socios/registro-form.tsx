@@ -54,7 +54,13 @@ async function submitAction(
   return registrarSocio(formData);
 }
 
-export function RegistroForm({ folioInicial }: { folioInicial: string }) {
+interface RegistroFormProps {
+  folioInicial: string;
+  isModal?: boolean;
+  onSuccess?: () => void;
+}
+
+export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormProps) {
   const [state, formAction, isPending] = useActionState(submitAction, {
     success: false,
   });
@@ -213,12 +219,22 @@ export function RegistroForm({ folioInicial }: { folioInicial: string }) {
         <p className="mb-6 text-green-700 dark:text-green-300">
           Folio asignado: <span className="font-bold">{state.folio}</span>
         </p>
-        <a
-          href="/registro-socios"
-          className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-        >
-          Registrar otro socio
-        </a>
+        {isModal && onSuccess ? (
+          <button
+            type="button"
+            onClick={onSuccess}
+            className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+          >
+            Cerrar
+          </button>
+        ) : (
+          <a
+            href="/registro-socios"
+            className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+          >
+            Registrar otro socio
+          </a>
+        )}
       </div>
     );
   }

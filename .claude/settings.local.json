@@ -13,7 +13,11 @@
       "mcp__atlassian__transitionJiraIssue",
       "mcp__atlassian__getJiraIssue",
       "mcp__supabase__execute_sql",
-      "mcp__supabase__get_project_url"
+      "mcp__supabase__get_project_url",
+      "mcp__atlassian__getAccessibleAtlassianResources",
+      "mcp__atlassian__searchJiraIssuesUsingJql",
+      "mcp__atlassian__atlassianUserInfo",
+      "mcp__atlassian__getTransitionsForJiraIssue"
     ]
   },
   "enableAllProjectMcpServers": true,
