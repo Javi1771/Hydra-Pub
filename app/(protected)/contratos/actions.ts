@@ -233,13 +233,14 @@ export async function registrarContrato(
       return { success: false, error: `Error al registrar contrato: ${contratoError.message}` };
     }
 
-    // Insert medidor
+    // Insert medidor — ultima_lectura se inicializa igual que lectura_inicial
     const { error: medidorError } = await supabase
       .from("medidores")
       .insert({
-        contrato_id: contrato.id,
+        contrato_id:    contrato.id,
         numero_serie,
         lectura_inicial,
+        ultima_lectura: lectura_inicial,
         foto_medidor_url: fotoMedidorUrl,
       });
 

@@ -17,7 +17,9 @@
       "mcp__atlassian__getAccessibleAtlassianResources",
       "mcp__atlassian__searchJiraIssuesUsingJql",
       "mcp__atlassian__atlassianUserInfo",
-      "mcp__atlassian__getTransitionsForJiraIssue"
+      "mcp__atlassian__getTransitionsForJiraIssue",
+      "Bash(ls:*)",
+      "Bash(find:*)"
     ]
   },
   "enableAllProjectMcpServers": true,
