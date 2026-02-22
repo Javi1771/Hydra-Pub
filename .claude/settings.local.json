@@ -19,7 +19,8 @@
       "mcp__atlassian__atlassianUserInfo",
       "mcp__atlassian__getTransitionsForJiraIssue",
       "Bash(ls:*)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "Bash(head:*)"
     ]
   },
   "enableAllProjectMcpServers": true,

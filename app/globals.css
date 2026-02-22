@@ -1,26 +1,127 @@
 @import "tailwindcss";
 
+/* Tailwind v4: habilitar dark mode basado en clase `.dark` en <html>
+   (en lugar de solo prefers-color-scheme) — permite toggle manual */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: #1337ec;
+  --color-primary-glow: #4cc9f0;
+  /* --color-neon-cyan se define por modo en :root / .dark */
+
+  --font-sans: "Inter", var(--font-geist-sans), sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  /* LIGHT MODE */
+  --background: #f1f5f9;
+  --foreground: #1e293b;
+
+  --color-neon-cyan: #2563eb;
+
+  /* Sólido blanco con sombra sutil */
+  --panel-bg:          #ffffff;
+  --panel-border:      rgba(0, 0, 0, 0.07);
+  --panel-shadow:      0 1px 3px rgba(0,0,0,0.07), 0 4px 12px rgba(0,0,0,0.04);
+
+  --sidebar-bg:        #ffffff;
+  --sidebar-border:    rgba(0, 0, 0, 0.08);
+  --sidebar-shadow:    2px 0 8px rgba(0,0,0,0.05);
+
+  --nav-active-bg:     linear-gradient(90deg, rgba(19,55,236,0.07) 0%, transparent 100%);
+  --nav-hover-bg:      rgba(0, 0, 0, 0.04);
+  --text-glow-colors:  none;
+
+  --ambient-primary:   rgba(19, 55, 236, 0.05);
+  --ambient-purple:    rgba(168, 85, 247, 0.04);
+  --ambient-cyan:      rgba(6, 182, 212, 0.05);
+
+  --shadow-neon:       none;
+  --shadow-neon-intense: none;
+
+  /* Mantener nombres legacy para no romper referencias */
+  --glass-panel-bg:    var(--panel-bg);
+  --glass-panel-border: var(--panel-border);
+  --glass-panel-shadow: var(--panel-shadow);
+  --glass-sidebar-bg:  var(--sidebar-bg);
+  --glass-sidebar-border: var(--sidebar-border);
+}
+
+.dark {
+  /* DARK MODE */
+  --background: #0d1117;
+  --foreground: #f0f4f8;
+
+  --color-neon-cyan: #38bdf8;
+
+  /* Sólido oscuro con sombras profundas */
+  --panel-bg:          #131c2e;
+  --panel-border:      rgba(255, 255, 255, 0.06);
+  --panel-shadow:      0 1px 3px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.25);
+
+  --sidebar-bg:        #0d1117;
+  --sidebar-border:    rgba(255, 255, 255, 0.06);
+  --sidebar-shadow:    2px 0 12px rgba(0,0,0,0.4);
+
+  --nav-active-bg:     linear-gradient(90deg, rgba(19,55,236,0.12) 0%, rgba(19,55,236,0.02) 100%);
+  --nav-hover-bg:      rgba(255, 255, 255, 0.04);
+  --text-glow-colors:  0 0 4px rgba(76,201,240,0.18), 0 0 8px rgba(19,55,236,0.10);
+
+  --ambient-primary:   rgba(19, 55, 236, 0.10);
+  --ambient-purple:    rgba(168, 85, 247, 0.08);
+  --ambient-cyan:      rgba(6, 182, 212, 0.06);
+
+  --shadow-neon:       0 0 3px rgba(19,55,236,0.22), 0 0 8px rgba(19,55,236,0.10);
+  --shadow-neon-intense: 0 0 5px rgba(0,208,255,0.18), 0 0 12px rgba(19,55,236,0.10);
+
+  --glass-panel-bg:    var(--panel-bg);
+  --glass-panel-border: var(--panel-border);
+  --glass-panel-shadow: var(--panel-shadow);
+  --glass-sidebar-bg:  var(--sidebar-bg);
+  --glass-sidebar-border: var(--sidebar-border);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Panel / Sidebar — sólidos con sombra */
+@layer utilities {
+  .glass-panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .glass-sidebar {
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--sidebar-border);
+    box-shadow: var(--sidebar-shadow);
+  }
+}
+
+/* Base custom classes */
+@layer components {
+  .neon-text-glow {
+    text-shadow: var(--text-glow-colors);
+  }
+
+  .nav-item-active {
+    background: var(--nav-active-bg);
+    border-left: 3px solid var(--color-neon-cyan);
+  }
+
+  .nav-item-hover:hover {
+    background: var(--nav-hover-bg);
+    box-shadow: var(--nav-hover-shadow);
+  }
 }

@@ -75,7 +75,7 @@ export async function login(
     console.log('[LOGIN] Redirigiendo a dashboard...');
 
     revalidatePath('/', 'layout');
-    redirect('/dashboard');
+    redirect('/dashboard?login=success');
   } catch (err) {
     // redirect() lanza un error especial que no debemos capturar
     if (err instanceof Error && err.message === 'NEXT_REDIRECT') {
