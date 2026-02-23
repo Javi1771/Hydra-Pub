@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
+import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,34 +24,26 @@ import NuevoConceptoModal from "./nuevo-concepto-modal";
 import EditarConceptoModal from "./editar-concepto-modal";
 
 export default function ConceptosCargoPage() {
-  const [stats, setStats] = useState<EstadisticasConceptos>({
-    total: 0,
-    activos: 0,
-    inactivos: 0,
-  });
-  const [conceptos, setConceptos] = useState<ConceptoCargo[]>([]);
-  const [nuevoOpen, setNuevoOpen] = useState(false);
-  const [editando, setEditando] = useState<ConceptoCargo | null>(null);
-  const [isLoading, startTransition] = useTransition();
-  const [togglingId, setTogglingId] = useState<string | null>(null);
-
-  const [busqueda, setBusqueda] = useState("");
-  const [tipoFiltro, setTipoFiltro] = useState("");
-
-  const loadData = useCallback(() => {
-    startTransition(async () => {
+  const { data: { stats, conceptos }, loading, reload } = useData(
+    async () => {
       const [s, c] = await Promise.all([
         obtenerEstadisticasConceptos(),
         obtenerConceptos(),
       ]);
-      setStats(s);
-      setConceptos(c);
-    });
-  }, []);
+      return { stats: s, conceptos: c };
+    },
+    {
+      stats: { total: 0, activos: 0, inactivos: 0 } as EstadisticasConceptos,
+      conceptos: [] as ConceptoCargo[],
+    },
+  );
+  const [nuevoOpen, setNuevoOpen] = useState(false);
+  const [editando, setEditando] = useState<ConceptoCargo | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [, startAction] = useTransition();
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+  const [busqueda, setBusqueda] = useState("");
+  const [tipoFiltro, setTipoFiltro] = useState("");
 
   const conceptosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -67,22 +60,18 @@ export default function ConceptosCargoPage() {
   const handleToggleActivo = useCallback(
     (concepto: ConceptoCargo) => {
       setTogglingId(concepto.id);
-      startTransition(async () => {
+      startAction(async () => {
         if (concepto.activo) {
           await desactivarConcepto(concepto.id);
         } else {
           await activarConcepto(concepto.id);
         }
         setTogglingId(null);
-        loadData();
+        reload();
       });
     },
-    [loadData]
+    [reload]
   );
-
-  const handleSuccess = useCallback(() => {
-    loadData();
-  }, [loadData]);
 
   return (
     <>
@@ -102,7 +91,7 @@ export default function ConceptosCargoPage() {
           </h2>
         </div>
 
-        <Button onClick={() => setNuevoOpen(true)} isLoading={isLoading}>
+        <Button onClick={() => setNuevoOpen(true)}>
           Nuevo Concepto
         </Button>
       </header>
@@ -190,7 +179,7 @@ export default function ConceptosCargoPage() {
               {conceptosFiltrados.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
-                    {isLoading
+                    {loading
                       ? "Cargando..."
                       : busqueda || tipoFiltro
                       ? "Sin resultados para los filtros aplicados."
@@ -317,13 +306,13 @@ export default function ConceptosCargoPage() {
       <NuevoConceptoModal
         open={nuevoOpen}
         onClose={() => setNuevoOpen(false)}
-        onSuccess={handleSuccess}
+        onSuccess={reload}
       />
 
       <EditarConceptoModal
         concepto={editando}
         onClose={() => setEditando(null)}
-        onSuccess={handleSuccess}
+        onSuccess={reload}
       />
     </>
   );

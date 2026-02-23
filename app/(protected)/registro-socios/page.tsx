@@ -1,20 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useRef, useState, useTransition } from "react";
+import { useData } from "@/lib/use-data";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   obtenerEstadisticasSocios,
   buscarSocios,
-  type EstadisticasSocios,
   type SocioBusqueda,
 } from "./actions";
 import RegistroSocioModal from "./registro-socio-modal";
 
 export default function RegistroSociosPage() {
-  const [stats, setStats] = useState<EstadisticasSocios>({ total: 0, esteMes: 0 });
+  const { data: stats, reload: reloadStats } = useData(
+    obtenerEstadisticasSocios,
+    { total: 0, esteMes: 0 },
+  );
   const [modalOpen, setModalOpen] = useState(false);
-  const [isLoading, startTransition] = useTransition();
+  const [, startSearch] = useTransition();
 
   // Search
   const [query, setQuery] = useState("");
@@ -22,17 +25,6 @@ export default function RegistroSociosPage() {
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const loadStats = useCallback(() => {
-    startTransition(async () => {
-      const s = await obtenerEstadisticasSocios();
-      setStats(s);
-    });
-  }, []);
-
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
 
   const handleSearch = useCallback((value: string) => {
     setQuery(value);
@@ -46,7 +38,7 @@ export default function RegistroSociosPage() {
 
     setSearching(true);
     searchTimeout.current = setTimeout(() => {
-      startTransition(async () => {
+      startSearch(async () => {
         const r = await buscarSocios(value);
         setResults(r);
         setSearching(false);
@@ -54,10 +46,6 @@ export default function RegistroSociosPage() {
       });
     }, 300);
   }, []);
-
-  const handleSuccess = useCallback(() => {
-    loadStats();
-  }, [loadStats]);
 
   return (
     <>
@@ -77,7 +65,7 @@ export default function RegistroSociosPage() {
           </h2>
         </div>
 
-        <Button onClick={() => setModalOpen(true)} isLoading={isLoading}>
+        <Button onClick={() => setModalOpen(true)}>
           Registrar socio
         </Button>
       </header>
@@ -168,7 +156,7 @@ export default function RegistroSociosPage() {
       <RegistroSocioModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSuccess={handleSuccess}
+        onSuccess={reloadStats}
       />
     </>
   );

@@ -5,8 +5,8 @@ import {
   useEffect,
   useMemo,
   useState,
-  useTransition,
 } from "react";
+import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -73,17 +73,27 @@ function EstadoBadge({ estado }: { estado: string }) {
 export default function LecturasPage() {
   const [isOnline, setIsOnline] = useState(true);
 
-  const [lecturas,  setLecturas]  = useState<LecturaConMedidor[]>([]);
-  const [stats,     setStats]     = useState<EstadisticasLecturas>({
-    consumo_promedio: 0,
-    consumo_total:    0,
-    lecturas_hoy:     0,
-    total_medidores_activos: 0,
-  });
+  const { data: { lecturas, stats }, loading, reload: reloadRemote } = useData(
+    async () => {
+      const [l, s] = await Promise.all([
+        obtenerLecturasRecientes(50),
+        obtenerEstadisticasLecturas(),
+      ]);
+      return { lecturas: l, stats: s };
+    },
+    {
+      lecturas: [] as LecturaConMedidor[],
+      stats: {
+        consumo_promedio: 0,
+        consumo_total: 0,
+        lecturas_hoy: 0,
+        total_medidores_activos: 0,
+      } as EstadisticasLecturas,
+    },
+  );
 
   const [locales, setLocales] = useState<LecturaLocal[]>([]);
 
-  const [isLoading,     startTransition]    = useTransition();
   const [sincronizando, setSincronizando]   = useState(false);
   const [modalOpen,     setModalOpen]       = useState(false);
   const [busqueda,      setBusqueda]        = useState("");
@@ -102,27 +112,15 @@ export default function LecturasPage() {
     };
   }, []);
 
-  // ─── Carga de datos ────────────────────────────────────────────────────────
-  const loadRemote = useCallback(() => {
-    startTransition(async () => {
-      const [l, s] = await Promise.all([
-        obtenerLecturasRecientes(50),
-        obtenerEstadisticasLecturas(),
-      ]);
-      setLecturas(l);
-      setStats(s);
-    });
-  }, []);
-
+  // ─── Carga de datos locales ────────────────────────────────────────────────
   const loadLocal = useCallback(async () => {
     const all = await getAllLecturasLocales();
     setLocales(all);
   }, []);
 
   useEffect(() => {
-    loadRemote();
     loadLocal();
-  }, [loadRemote, loadLocal]);
+  }, [loadLocal]);
 
   // ─── Datos derivados ───────────────────────────────────────────────────────
 
@@ -236,12 +234,12 @@ export default function LecturasPage() {
 
     setSincronizando(false);
     await loadLocal();
-    loadRemote();
+    reloadRemote();
   }
 
   function handleSuccess() {
     loadLocal();
-    loadRemote();
+    reloadRemote();
   }
 
   // ─── Render ────────────────────────────────────────────────────────────────
@@ -290,7 +288,7 @@ export default function LecturasPage() {
               Sincronizar ({pendientes.length})
             </Button>
           )}
-          <Button onClick={() => setModalOpen(true)} isLoading={isLoading}>
+          <Button onClick={() => setModalOpen(true)}>
             <svg className="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
@@ -474,7 +472,7 @@ export default function LecturasPage() {
                 {lecturasFiltradas.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
-                      {isLoading
+                      {loading
                         ? "Cargando registros..."
                         : busqueda || estadoFiltro
                         ? "Sin resultados para los filtros aplicados."

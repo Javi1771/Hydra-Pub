@@ -67,7 +67,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [huellaStatus, setHuellaStatus] = useState<"idle" | "waiting" | "scanned">("idle");
-  const [huellaHash, setHuellaHash] = useState("");
+  const [huellaHash] = useState("");
   const [curpStatus, setCurpStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [curpMessage, setCurpMessage] = useState("");
   const [rfcStatus, setRfcStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
@@ -80,16 +80,6 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
   const allErrors = { ...fieldErrors, ...state.fieldErrors };
 
   const validateField = (name: string, value: string) => {
-    const testObj: Record<string, unknown> = {
-      folio: folioInicial,
-      nombre: "",
-      apellidos: "",
-      curp: "",
-      fecha_nacimiento: "2000-01-01",
-      domicilio: "",
-      telefono: "",
-      [name]: value,
-    };
 
     const shape = registroSocioSchema.shape;
     const fieldSchema = shape[name as keyof typeof shape];
@@ -279,7 +269,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
               type="text"
               id="nombre"
               name="nombre"
-              placeholder="Ej. Juan Carlos"
+              placeholder="Ej. María Guadalupe"
               required
               onBlur={handleBlur}
               className={getInputClass("nombre")}
@@ -294,7 +284,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
               type="text"
               id="apellidos"
               name="apellidos"
-              placeholder="Ej. López Camacho"
+              placeholder="Ej. Carro Pérez"
               required
               onBlur={handleBlur}
               className={getInputClass("apellidos")}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
+import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
 import {
   obtenerSiguienteContrato,
@@ -12,38 +13,30 @@ import {
 import RegistroContratoModal from "./registro-contrato-modal";
 
 export default function ContratosPage() {
-  const [stats, setStats] = useState<EstadisticasContratos>({ total: 0, activos: 0, esteMes: 0 });
-  const [contratos, setContratos] = useState<ContratoListItem[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [nextContrato, setNextContrato] = useState("");
-  const [isLoading, startTransition] = useTransition();
-
-  const loadData = useCallback(() => {
-    startTransition(async () => {
+  const { data: { stats, contratos }, loading, reload } = useData(
+    async () => {
       const [s, c] = await Promise.all([
         obtenerEstadisticasContratos(),
         obtenerContratos(),
       ]);
-      setStats(s);
-      setContratos(c);
-    });
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+      return { stats: s, contratos: c };
+    },
+    {
+      stats: { total: 0, activos: 0, esteMes: 0 } as EstadisticasContratos,
+      contratos: [] as ContratoListItem[],
+    },
+  );
+  const [modalOpen, setModalOpen] = useState(false);
+  const [nextContrato, setNextContrato] = useState("");
+  const [actionPending, startAction] = useTransition();
 
   const handleOpenModal = useCallback(() => {
-    startTransition(async () => {
+    startAction(async () => {
       const num = await obtenerSiguienteContrato();
       setNextContrato(num);
       setModalOpen(true);
     });
   }, []);
-
-  const handleSuccess = useCallback(() => {
-    loadData();
-  }, [loadData]);
 
   const estadoColor: Record<string, string> = {
     activo:     "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20",
@@ -69,7 +62,7 @@ export default function ContratosPage() {
           </h2>
         </div>
 
-        <Button onClick={handleOpenModal} isLoading={isLoading}>
+        <Button onClick={handleOpenModal} isLoading={actionPending}>
           Nuevo contrato
         </Button>
       </header>
@@ -126,7 +119,7 @@ export default function ContratosPage() {
               {contratos.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
-                    {isLoading ? "Cargando..." : "No hay contratos registrados"}
+                    {loading ? "Cargando..." : "No hay contratos registrados"}
                   </td>
                 </tr>
               ) : (
@@ -173,7 +166,7 @@ export default function ContratosPage() {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         numeroContrato={nextContrato}
-        onSuccess={handleSuccess}
+        onSuccess={reload}
       />
     </>
   );
