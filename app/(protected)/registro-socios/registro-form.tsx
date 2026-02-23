@@ -378,6 +378,28 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
           )}
           <FieldError errors={allErrors.domicilio} />
         </div>
+
+              {/* ── Sección 6: Ubicación ── */}
+      <section className="space-y-4">
+        <SectionTitle>Ubicación de la toma de agua</SectionTitle>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Haz clic en el mapa para marcar la ubicación exacta de la toma del socio.
+        </p>
+        <LocationMap onLocationSelect={handleLocationSelect} externalPosition={geocodedPosition} />
+        <input type="hidden" name="latitud" value={latitud ?? ""} />
+        <input type="hidden" name="longitud" value={longitud ?? ""} />
+        {latitud !== null && longitud !== null && (
+          <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 dark:border-green-800 dark:bg-green-950">
+            <svg className="h-4 w-4 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <p className="text-xs text-green-700 dark:text-green-300">
+              Coordenadas: <span className="font-mono font-medium">{latitud.toFixed(6)}, {longitud.toFixed(6)}</span>
+            </p>
+          </div>
+        )}
+      </section>
       </section>
 
       {/* ── Sección 3: Contacto ── */}
@@ -505,28 +527,6 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             </div>
           )}
         </div>
-      </section>
-
-      {/* ── Sección 6: Ubicación ── */}
-      <section className="space-y-4">
-        <SectionTitle>Ubicación de la toma de agua</SectionTitle>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Haz clic en el mapa para marcar la ubicación exacta de la toma del socio.
-        </p>
-        <LocationMap onLocationSelect={handleLocationSelect} externalPosition={geocodedPosition} />
-        <input type="hidden" name="latitud" value={latitud ?? ""} />
-        <input type="hidden" name="longitud" value={longitud ?? ""} />
-        {latitud !== null && longitud !== null && (
-          <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 dark:border-green-800 dark:bg-green-950">
-            <svg className="h-4 w-4 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-            <p className="text-xs text-green-700 dark:text-green-300">
-              Coordenadas: <span className="font-mono font-medium">{latitud.toFixed(6)}, {longitud.toFixed(6)}</span>
-            </p>
-          </div>
-        )}
       </section>
 
       {/* ── Submit ── */}

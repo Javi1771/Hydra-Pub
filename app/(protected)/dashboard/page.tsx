@@ -5,7 +5,6 @@ import { db } from "@/db";
 import { usuariosHydra } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { LoginSuccessToast } from "./login-success-toast";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { HeaderDate } from "./header-date";
 
 export const metadata = {
@@ -92,9 +91,6 @@ export default async function DashboardPage() {
               <span className="text-[9px] font-bold text-white leading-none">3</span>
             </span>
           </button>
-
-          {/* Theme toggle */}
-          <ThemeToggle />
 
         </div>
       </header>

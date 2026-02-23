@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { usuariosHydra } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { SidebarShell } from "./sidebar-shell";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export default async function ProtectedLayout({
   children,
@@ -43,6 +44,9 @@ export default async function ProtectedLayout({
       <main className="flex-1 relative z-10 flex flex-col h-screen overflow-y-auto min-w-0 bg-[#f1f5f9] dark:bg-[#0d1117]">
         {children}
       </main>
+
+      {/* Botón flotante de tema — siempre visible en esquina superior derecha */}
+      <ThemeToggle />
     </div>
   );
 }

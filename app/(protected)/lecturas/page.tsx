@@ -52,9 +52,9 @@ function fmtFechaHora(iso: string) {
 
 function EstadoBadge({ estado }: { estado: string }) {
   const map: Record<string, string> = {
-    sincronizado: "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-    pendiente:    "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
-    error:        "bg-red-100  text-red-700  dark:bg-red-900  dark:text-red-300",
+    sincronizado: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/20",
+    pendiente:    "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400 border border-amber-200 dark:border-amber-500/20",
+    error:        "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400 border border-red-200 dark:border-red-500/20",
   };
   const labels: Record<string, string> = {
     sincronizado: "Sincronizado",
@@ -62,7 +62,7 @@ function EstadoBadge({ estado }: { estado: string }) {
     error:        "Error",
   };
   return (
-    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${map[estado] ?? "bg-zinc-100 text-zinc-600"}`}>
+    <span className={`inline-block rounded-lg px-2.5 py-0.5 text-xs font-medium ${map[estado] ?? "bg-slate-100 text-slate-600"}`}>
       {labels[estado] ?? estado}
     </span>
   );
@@ -71,10 +71,8 @@ function EstadoBadge({ estado }: { estado: string }) {
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function LecturasPage() {
-  // ── Estado online/offline ──
   const [isOnline, setIsOnline] = useState(true);
 
-  // ── Datos remotos (Supabase) ──
   const [lecturas,  setLecturas]  = useState<LecturaConMedidor[]>([]);
   const [stats,     setStats]     = useState<EstadisticasLecturas>({
     consumo_promedio: 0,
@@ -83,17 +81,15 @@ export default function LecturasPage() {
     total_medidores_activos: 0,
   });
 
-  // ── Datos locales (IndexedDB) ──
   const [locales, setLocales] = useState<LecturaLocal[]>([]);
 
-  // ── UI ──
   const [isLoading,     startTransition]    = useTransition();
   const [sincronizando, setSincronizando]   = useState(false);
   const [modalOpen,     setModalOpen]       = useState(false);
   const [busqueda,      setBusqueda]        = useState("");
   const [estadoFiltro,  setEstadoFiltro]    = useState("");
 
-  // ─── Online/offline listeners ─────────────────────────────────────────────
+  // ─── Online/offline ────────────────────────────────────────────────────────
   useEffect(() => {
     setIsOnline(navigator.onLine);
     const onOnline  = () => setIsOnline(true);
@@ -106,7 +102,7 @@ export default function LecturasPage() {
     };
   }, []);
 
-  // ─── Cargar datos remotos ─────────────────────────────────────────────────
+  // ─── Carga de datos ────────────────────────────────────────────────────────
   const loadRemote = useCallback(() => {
     startTransition(async () => {
       const [l, s] = await Promise.all([
@@ -118,7 +114,6 @@ export default function LecturasPage() {
     });
   }, []);
 
-  // ─── Cargar datos locales ─────────────────────────────────────────────────
   const loadLocal = useCallback(async () => {
     const all = await getAllLecturasLocales();
     setLocales(all);
@@ -129,12 +124,11 @@ export default function LecturasPage() {
     loadLocal();
   }, [loadRemote, loadLocal]);
 
-  // ─── Datos derivados ──────────────────────────────────────────────────────
+  // ─── Datos derivados ───────────────────────────────────────────────────────
 
-  const errores   = useMemo(() => locales.filter((l) => l.estado === "error"),    [locales]);
+  const errores    = useMemo(() => locales.filter((l) => l.estado === "error"),    [locales]);
   const pendientes = useMemo(() => locales.filter((l) => l.estado === "pendiente"), [locales]);
 
-  /** Tabla unificada: local (top) + remota, orden desc por fecha */
   const lecturasMerged = useMemo<LecturaTabla[]>(() => {
     const remotas: LecturaTabla[] = lecturas.map((l) => ({
       id:               l.id,
@@ -167,7 +161,6 @@ export default function LecturasPage() {
     );
   }, [lecturas, locales]);
 
-  /** Estadísticas combinadas (supabase + local pendiente del mes) */
   const statsDisplay = useMemo(() => {
     const inicioMes = new Date();
     inicioMes.setDate(1);
@@ -182,13 +175,12 @@ export default function LecturasPage() {
 
     return {
       consumo_total:           Math.round((stats.consumo_total + totalLocal) * 100) / 100,
-      consumo_promedio:        stats.consumo_promedio, // approx (sync only)
+      consumo_promedio:        stats.consumo_promedio,
       lecturas_hoy:            stats.lecturas_hoy + localHoy.length,
       total_medidores_activos: stats.total_medidores_activos,
     };
   }, [stats, locales]);
 
-  /** Tabla filtrada por búsqueda y estado */
   const lecturasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return lecturasMerged.filter((l) => {
@@ -201,19 +193,18 @@ export default function LecturasPage() {
     });
   }, [lecturasMerged, busqueda, estadoFiltro]);
 
-  // ─── Sincronizar todos ────────────────────────────────────────────────────
+  // ─── Sincronización ────────────────────────────────────────────────────────
   async function handleSincronizar() {
     if (!isOnline) return;
     setSincronizando(true);
 
-    const pend = await getLecturasByEstado("pendiente");
+    const pend     = await getLecturasByEstado("pendiente");
     const supabase = createClient();
 
     for (const lec of pend) {
       try {
         let fotoUrl: string | null = null;
 
-        // Subir foto si existe en base64
         if (lec.foto_base64) {
           const blob     = base64ToBlob(lec.foto_base64);
           const fileName = `lectura_${lec.id}_${Date.now()}.jpg`;
@@ -227,10 +218,7 @@ export default function LecturasPage() {
           }
         }
 
-        const result = await sincronizarLectura({
-          ...lec,
-          foto_url: fotoUrl,
-        });
+        const result = await sincronizarLectura({ ...lec, foto_url: fotoUrl });
 
         if (result.success) {
           await deleteLecturaLocal(lec.id);
@@ -256,30 +244,39 @@ export default function LecturasPage() {
     loadRemote();
   }
 
-  // ─── Render ───────────────────────────────────────────────────────────────
+  // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-6 md:p-8">
-      {/* ── Header ── */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            Lecturas de Medidor
-          </h1>
-          <div className="mt-1 flex items-center gap-2">
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                isOnline ? "bg-green-500" : "bg-amber-500"
-              }`}
-            />
-            <p className="text-sm text-zinc-500">
-              {isOnline ? "Conectado — los registros se sincronizan automáticamente" : "Sin conexión — las lecturas se guardan localmente"}
-            </p>
+    <>
+      {/* ── Header sticky ── */}
+      <header className="w-full h-[68px] flex items-center justify-between px-8
+        border-b border-slate-200 dark:border-white/[0.06]
+        bg-white dark:bg-[#0d1117]
+        sticky top-0 z-30 transition-colors shrink-0">
+
+        {/* Izquierda: contexto + indicador de conexión */}
+        <div className="flex flex-col justify-center gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">speed</span>
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Medidores</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[17px] font-semibold leading-none text-slate-800 dark:text-white">
+              Lecturas de Medidor
+            </h2>
+            <span className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+              isOnline
+                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400"
+                : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"
+            }`}>
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${isOnline ? "bg-emerald-500" : "bg-amber-500"}`} />
+              {isOnline ? "En línea" : "Sin conexión"}
+            </span>
           </div>
         </div>
 
-        <div className="flex gap-3">
-          {/* Sincronizar */}
+        {/* Derecha: acciones */}
+        <div className="flex items-center gap-3">
           {pendientes.length > 0 && (
             <Button
               variant="outline"
@@ -293,7 +290,6 @@ export default function LecturasPage() {
               Sincronizar ({pendientes.length})
             </Button>
           )}
-          {/* Tomar lectura */}
           <Button onClick={() => setModalOpen(true)} isLoading={isLoading}>
             <svg className="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -301,275 +297,269 @@ export default function LecturasPage() {
             Tomar Lectura
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* ── Cards de alerta (errores + pendientes) ── */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
-        {/* Card errores */}
-        <div
-          className={`rounded-xl border p-5 ${
+      {/* ── Contenido ── */}
+      <div className="flex-1 p-6 md:p-8 space-y-6">
+
+        {/* Cards de alerta: errores + pendientes */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {/* Card errores */}
+          <div className={`rounded-xl border p-5 transition-colors ${
             errores.length > 0
-              ? "border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30"
-              : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+              ? "border-red-200 bg-red-50/80 dark:border-red-800/40 dark:bg-red-950/25"
+              : "glass-panel"
+          }`}>
+            <div className="flex items-start gap-3">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                 errores.length > 0
-                  ? "bg-red-100 dark:bg-red-900"
-                  : "bg-zinc-100 dark:bg-zinc-800"
-              }`}
-            >
-              <svg
-                className={`h-5 w-5 ${errores.length > 0 ? "text-red-600" : "text-zinc-400"}`}
-                fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-              </svg>
-            </span>
-            <div className="flex-1">
-              <p className={`font-semibold ${errores.length > 0 ? "text-red-700 dark:text-red-400" : "text-zinc-700 dark:text-zinc-300"}`}>
-                {errores.length > 0
-                  ? `${errores.length} error${errores.length !== 1 ? "es" : ""} de sincronización`
-                  : "Sin errores de sincronización"}
-              </p>
-              {errores.length > 0 ? (
-                <ul className="mt-2 space-y-1">
-                  {errores.slice(0, 3).map((e) => (
-                    <li key={e.id} className="text-xs text-red-600 dark:text-red-400">
-                      · {e.numero_serie} — {e.error_mensaje ?? "Error desconocido"}
-                    </li>
-                  ))}
-                  {errores.length > 3 && (
-                    <li className="text-xs text-red-400">
-                      y {errores.length - 3} más...
-                    </li>
-                  )}
-                </ul>
-              ) : (
-                <p className="mt-1 text-xs text-zinc-400">Todos los registros se han sincronizado correctamente.</p>
-              )}
+                  ? "bg-red-100 dark:bg-red-900/50"
+                  : "bg-slate-100 dark:bg-white/8"
+              }`}>
+                <svg
+                  className={`h-5 w-5 ${errores.length > 0 ? "text-red-600" : "text-slate-400"}`}
+                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                </svg>
+              </span>
+              <div className="flex-1">
+                <p className={`font-semibold ${errores.length > 0 ? "text-red-700 dark:text-red-400" : "text-slate-700 dark:text-slate-300"}`}>
+                  {errores.length > 0
+                    ? `${errores.length} error${errores.length !== 1 ? "es" : ""} de sincronización`
+                    : "Sin errores de sincronización"}
+                </p>
+                {errores.length > 0 ? (
+                  <ul className="mt-2 space-y-1">
+                    {errores.slice(0, 3).map((e) => (
+                      <li key={e.id} className="text-xs text-red-600 dark:text-red-400">
+                        · {e.numero_serie} — {e.error_mensaje ?? "Error desconocido"}
+                      </li>
+                    ))}
+                    {errores.length > 3 && (
+                      <li className="text-xs text-red-400">y {errores.length - 3} más...</li>
+                    )}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-400">Todos los registros se han sincronizado correctamente.</p>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Card pendientes */}
-        <div
-          className={`rounded-xl border p-5 ${
+          {/* Card pendientes */}
+          <div className={`rounded-xl border p-5 transition-colors ${
             pendientes.length > 0
-              ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30"
-              : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <span
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+              ? "border-amber-200 bg-amber-50/80 dark:border-amber-800/40 dark:bg-amber-950/25"
+              : "glass-panel"
+          }`}>
+            <div className="flex items-start gap-3">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
                 pendientes.length > 0
-                  ? "bg-amber-100 dark:bg-amber-900"
-                  : "bg-zinc-100 dark:bg-zinc-800"
-              }`}
-            >
-              <svg
-                className={`h-5 w-5 ${pendientes.length > 0 ? "text-amber-600" : "text-zinc-400"}`}
-                fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </span>
-            <div className="flex-1">
-              <p className={`font-semibold ${pendientes.length > 0 ? "text-amber-700 dark:text-amber-400" : "text-zinc-700 dark:text-zinc-300"}`}>
-                {pendientes.length > 0
-                  ? `${pendientes.length} registro${pendientes.length !== 1 ? "s" : ""} pendiente${pendientes.length !== 1 ? "s" : ""} de subir`
-                  : "Sin registros pendientes"}
-              </p>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                {pendientes.length > 0
-                  ? "Guardados localmente. Usa «Sincronizar» cuando tengas señal."
-                  : "Todo está sincronizado con el servidor."}
-              </p>
+                  ? "bg-amber-100 dark:bg-amber-900/50"
+                  : "bg-slate-100 dark:bg-white/8"
+              }`}>
+                <svg
+                  className={`h-5 w-5 ${pendientes.length > 0 ? "text-amber-600" : "text-slate-400"}`}
+                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </span>
+              <div className="flex-1">
+                <p className={`font-semibold ${pendientes.length > 0 ? "text-amber-700 dark:text-amber-400" : "text-slate-700 dark:text-slate-300"}`}>
+                  {pendientes.length > 0
+                    ? `${pendientes.length} registro${pendientes.length !== 1 ? "s" : ""} pendiente${pendientes.length !== 1 ? "s" : ""} de subir`
+                    : "Sin registros pendientes"}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {pendientes.length > 0
+                    ? "Guardados localmente. Usa «Sincronizar» cuando tengas señal."
+                    : "Todo está sincronizado con el servidor."}
+                </p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* ── Stats (consumo promedio, total, lecturas hoy / total medidores) ── */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-            Consumo promedio (mes)
-          </p>
-          <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            {fmtConsumo(statsDisplay.consumo_promedio)}{" "}
-            <span className="text-sm font-normal text-zinc-400">m³</span>
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">Por registro sincronizado</p>
+        {/* Stats */}
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
+            <div className="absolute -right-6 -top-6 w-24 h-24 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[40px] group-hover:bg-blue-500/15 transition-all duration-500" />
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Consumo promedio (mes)</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">
+              {fmtConsumo(statsDisplay.consumo_promedio)}{" "}
+              <span className="text-sm font-normal text-slate-400">m³</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-400 relative z-10">Por registro sincronizado</p>
+          </div>
+
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
+            <div className="absolute -right-6 -top-6 w-24 h-24 bg-cyan-500/8 dark:bg-cyan-500/12 rounded-full blur-[40px] group-hover:bg-cyan-500/15 transition-all duration-500" />
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Consumo total (mes)</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--color-primary)] dark:text-blue-400 relative z-10">
+              {fmtConsumo(statsDisplay.consumo_total)}{" "}
+              <span className="text-sm font-normal text-slate-400">m³</span>
+            </p>
+            <p className="mt-1 text-xs text-slate-400 relative z-10">Incluye pendientes locales</p>
+          </div>
+
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
+            <div className="absolute -right-6 -top-6 w-24 h-24 bg-violet-500/8 dark:bg-violet-500/12 rounded-full blur-[40px] group-hover:bg-violet-500/15 transition-all duration-500" />
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Lecturas hoy</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">
+              {statsDisplay.lecturas_hoy}
+              <span className="text-base font-normal text-slate-400">
+                {" "}/ {statsDisplay.total_medidores_activos}
+              </span>
+            </p>
+            <p className="mt-1 text-xs text-slate-400 relative z-10">vs. medidores activos registrados</p>
+          </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-            Consumo total (mes)
-          </p>
-          <p className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400">
-            {fmtConsumo(statsDisplay.consumo_total)}{" "}
-            <span className="text-sm font-normal text-zinc-400">m³</span>
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">Incluye pendientes locales</p>
-        </div>
+        {/* Filtros */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <Input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por serie o titular..."
+              className="pl-9"
+            />
+          </div>
 
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-            Lecturas hoy
-          </p>
-          <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            {statsDisplay.lecturas_hoy}
-            <span className="text-base font-normal text-zinc-400">
-              {" "}/ {statsDisplay.total_medidores_activos}
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-zinc-400">vs. medidores activos registrados</p>
-        </div>
-      </div>
-
-      {/* ── Filtros de tabla ── */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-          </svg>
-          <Input
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por serie o titular..."
-            className="pl-9"
-          />
-        </div>
-
-        <select
-          value={estadoFiltro}
-          onChange={(e) => setEstadoFiltro(e.target.value)}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 sm:w-44"
-        >
-          <option value="">Todos los estados</option>
-          <option value="sincronizado">Sincronizado</option>
-          <option value="pendiente">Pendiente</option>
-          <option value="error">Error</option>
-        </select>
-
-        {(busqueda || estadoFiltro) && (
-          <button
-            type="button"
-            onClick={() => { setBusqueda(""); setEstadoFiltro(""); }}
-            className="text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          <select
+            value={estadoFiltro}
+            onChange={(e) => setEstadoFiltro(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800
+              focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30
+              dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200
+              transition-colors sm:w-44"
           >
-            Limpiar
-          </button>
-        )}
-      </div>
+            <option value="">Todos los estados</option>
+            <option value="sincronizado">Sincronizado</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="error">Error</option>
+          </select>
 
-      {/* ── Tabla de lecturas ── */}
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-800/50">
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Medidor / Titular</th>
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Ant.</th>
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Act.</th>
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Consumo</th>
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Fecha / Hora</th>
-                <th className="px-4 py-3 font-medium text-zinc-500 dark:text-zinc-400">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lecturasFiltradas.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-zinc-400">
-                    {isLoading
-                      ? "Cargando registros..."
-                      : busqueda || estadoFiltro
-                      ? "Sin resultados para los filtros aplicados."
-                      : "No hay lecturas registradas aún."}
-                  </td>
+          {(busqueda || estadoFiltro) && (
+            <button
+              type="button"
+              onClick={() => { setBusqueda(""); setEstadoFiltro(""); }}
+              className="text-sm text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
+
+        {/* Tabla */}
+        <div className="glass-panel overflow-hidden rounded-xl">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--panel-border)] bg-slate-50 dark:bg-white/[0.03]">
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Medidor / Titular</th>
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Ant.</th>
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Act.</th>
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Consumo</th>
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Fecha / Hora</th>
+                  <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Estado</th>
                 </tr>
-              ) : (
-                lecturasFiltradas.map((l) => (
-                  <tr
-                    key={l.id}
-                    className={`border-b border-zinc-100 transition-colors last:border-0 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/50 ${
-                      l.isLocal ? "bg-amber-50/50 dark:bg-amber-950/10" : ""
-                    }`}
-                  >
-                    {/* Medidor / Titular */}
-                    <td className="px-4 py-3">
-                      <span className="block font-mono text-xs font-semibold text-zinc-700 dark:text-zinc-200">
-                        {l.numero_serie}
-                        {l.isLocal && (
-                          <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-900 dark:text-amber-300">
-                            local
-                          </span>
-                        )}
-                      </span>
-                      <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                        {l.socio_nombre}
-                      </span>
-                    </td>
-
-                    {/* Ant. */}
-                    <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">
-                      <span className="text-xs">{fmtConsumo(l.lectura_anterior)}</span>
-                    </td>
-
-                    {/* Act. */}
-                    <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-50">
-                      <span className="text-xs">{fmtConsumo(l.lectura_actual)}</span>
-                    </td>
-
-                    {/* Consumo */}
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-blue-700 dark:text-blue-400">
-                        {fmtConsumo(l.consumo)}
-                      </span>
-                      <span className="ml-0.5 text-xs text-zinc-400">m³</span>
-                    </td>
-
-                    {/* Fecha / Hora */}
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-zinc-500 dark:text-zinc-400">
-                      {fmtFechaHora(l.fecha_hora)}
-                    </td>
-
-                    {/* Estado */}
-                    <td className="px-4 py-3">
-                      <EstadoBadge estado={l.estado} />
+              </thead>
+              <tbody>
+                {lecturasFiltradas.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-12 text-center text-slate-400">
+                      {isLoading
+                        ? "Cargando registros..."
+                        : busqueda || estadoFiltro
+                        ? "Sin resultados para los filtros aplicados."
+                        : "No hay lecturas registradas aún."}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  lecturasFiltradas.map((l) => (
+                    <tr
+                      key={l.id}
+                      className={`border-b border-[var(--panel-border)] last:border-0 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] ${
+                        l.isLocal ? "bg-amber-50/40 dark:bg-amber-950/10" : ""
+                      }`}
+                    >
+                      {/* Medidor / Titular */}
+                      <td className="px-4 py-3">
+                        <span className="block font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          {l.numero_serie}
+                          {l.isLocal && (
+                            <span className="ml-1.5 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
+                              local
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                          {l.socio_nombre}
+                        </span>
+                      </td>
 
-        {/* Footer */}
-        {lecturasFiltradas.length > 0 && (
-          <div className="border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-400 dark:border-zinc-800">
-            {lecturasFiltradas.length === lecturasMerged.length
-              ? `${lecturasMerged.length} lectura${lecturasMerged.length !== 1 ? "s" : ""} en total`
-              : `${lecturasFiltradas.length} de ${lecturasMerged.length} lecturas`}
-            {locales.length > 0 && (
-              <span className="ml-3 text-amber-500">
-                · {locales.length} local{locales.length !== 1 ? "es" : ""}
-              </span>
-            )}
+                      {/* Ant. */}
+                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
+                        <span className="text-xs">{fmtConsumo(l.lectura_anterior)}</span>
+                      </td>
+
+                      {/* Act. */}
+                      <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">
+                        <span className="text-xs">{fmtConsumo(l.lectura_actual)}</span>
+                      </td>
+
+                      {/* Consumo */}
+                      <td className="px-4 py-3">
+                        <span className="font-semibold text-[var(--color-primary)] dark:text-blue-400">
+                          {fmtConsumo(l.consumo)}
+                        </span>
+                        <span className="ml-0.5 text-xs text-slate-400">m³</span>
+                      </td>
+
+                      {/* Fecha / Hora */}
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                        {fmtFechaHora(l.fecha_hora)}
+                      </td>
+
+                      {/* Estado */}
+                      <td className="px-4 py-3">
+                        <EstadoBadge estado={l.estado} />
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-        )}
+
+          {/* Footer */}
+          {lecturasFiltradas.length > 0 && (
+            <div className="border-t border-[var(--panel-border)] px-4 py-2.5 text-xs text-slate-400 dark:text-slate-500">
+              {lecturasFiltradas.length === lecturasMerged.length
+                ? `${lecturasMerged.length} lectura${lecturasMerged.length !== 1 ? "s" : ""} en total`
+                : `${lecturasFiltradas.length} de ${lecturasMerged.length} lecturas`}
+              {locales.length > 0 && (
+                <span className="ml-3 text-amber-500 dark:text-amber-400">
+                  · {locales.length} local{locales.length !== 1 ? "es" : ""}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* ── Modal ── */}
+      {/* Modal */}
       <TomarLecturaModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSuccess={handleSuccess}
       />
-    </div>
+    </>
   );
 }
