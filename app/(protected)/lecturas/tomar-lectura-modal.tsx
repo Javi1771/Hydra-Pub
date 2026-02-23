@@ -9,7 +9,6 @@ import { createClient } from "@/lib/supabase/client";
 import {
   saveLecturaLocal,
   fileToBase64,
-  base64ToBlob,
 } from "@/lib/lecturas-idb";
 import type { Medidor, MedidorCercano } from "@/types/lecturas";
 
@@ -53,6 +52,14 @@ function formatLectura(val: string | number): string {
     maximumFractionDigits: 2,
   });
 }
+
+// ─── Estilos ──────────────────────────────────────────────────────────────────
+
+const textareaCls =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
+  "placeholder:text-slate-400 focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
+  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
+  "transition-colors resize-none disabled:opacity-50";
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -369,27 +376,42 @@ export default function TomarLecturaModal({
     exito:          "¡Lectura Guardada!",
   };
 
+  const stepSubtitles: Record<Step, string> = {
+    metodo:         "Selecciona el método de identificación",
+    buscar:         "Escribe el número de serie del medidor",
+    geolocalizando: "Localizando medidores cercanos a ti",
+    cercanos:       "Elige el medidor a registrar",
+    lectura:        "Ingresa la lectura actual del medidor",
+    resumen:        "Revisa los datos antes de guardar",
+    guardando:      metodo === "geolocalizacion" ? "Enviando al servidor..." : "Guardando...",
+    exito:          guardadoOffline ? "Guardada localmente" : "Registrada correctamente",
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center">
-      <div className="flex w-full max-w-lg flex-col rounded-t-2xl bg-white dark:bg-zinc-900 sm:rounded-2xl">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-8">
+      <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-white/[0.06] shadow-2xl">
+
         {/* ── Header ── */}
         {step !== "exito" && (
-          <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">
-                {stepTitles[step]}
-              </h2>
-              {metodo && step !== "metodo" && (
-                <p className="mt-0.5 text-xs text-zinc-400">
-                  Método: {metodo === "manual" ? "Manual" : "Geolocalización"}
-                </p>
-              )}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-primary)]/10">
+                <span className="material-symbols-outlined text-[18px] text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]">
+                  speed
+                </span>
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  {stepTitles[step]}
+                </h2>
+                <p className="text-xs text-slate-400">{stepSubtitles[step]}</p>
+              </div>
             </div>
             {step !== "guardando" && (
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/8 dark:hover:text-white transition-colors"
               >
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -400,17 +422,13 @@ export default function TomarLecturaModal({
         )}
 
         {/* ── Contenido ── */}
-        <div className="max-h-[75vh] overflow-y-auto px-5 py-5">
+        <div className="px-6 py-5">
 
           {/* ══ PASO: Método ═══════════════════════════════════════════════════ */}
           {step === "metodo" && (
             <div className="space-y-3">
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                ¿Cómo deseas identificar el medidor?
-              </p>
-
               {geoError && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/30 dark:text-red-400">
+                <p className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-3 py-2 text-sm text-red-600 dark:text-red-400">
                   {geoError}
                 </p>
               )}
@@ -418,33 +436,33 @@ export default function TomarLecturaModal({
               <button
                 type="button"
                 onClick={() => handleMetodo("manual")}
-                className="flex w-full items-center gap-4 rounded-xl border-2 border-zinc-200 bg-white p-4 text-left transition hover:border-blue-400 hover:bg-blue-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-blue-500 dark:hover:bg-blue-950/40"
+                className="flex w-full items-center gap-4 rounded-xl border-2 border-slate-200 bg-white p-4 text-left transition hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-[var(--color-neon-cyan)] dark:hover:bg-[var(--color-neon-cyan)]/5"
               >
-                <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-700">
-                  <svg className="h-6 w-6 text-zinc-600 dark:text-zinc-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/[0.06]">
+                  <svg className="h-5 w-5 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
                   </svg>
                 </span>
                 <div>
-                  <p className="font-semibold text-zinc-900 dark:text-zinc-50">Captura manual</p>
-                  <p className="text-sm text-zinc-500">Escribe el número de serie del medidor</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">Captura manual</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Escribe el número de serie del medidor</p>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleMetodo("geolocalizacion")}
-                className="flex w-full items-center gap-4 rounded-xl border-2 border-zinc-200 bg-white p-4 text-left transition hover:border-green-400 hover:bg-green-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-green-500 dark:hover:bg-green-950/40"
+                className="flex w-full items-center gap-4 rounded-xl border-2 border-slate-200 bg-white p-4 text-left transition hover:border-emerald-400 hover:bg-emerald-50 dark:border-white/10 dark:bg-white/[0.02] dark:hover:border-emerald-500 dark:hover:bg-emerald-950/20"
               >
-                <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-700">
-                  <svg className="h-6 w-6 text-zinc-600 dark:text-zinc-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 dark:bg-white/[0.06]">
+                  <svg className="h-5 w-5 text-slate-600 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                   </svg>
                 </span>
                 <div>
-                  <p className="font-semibold text-zinc-900 dark:text-zinc-50">Por geolocalización</p>
-                  <p className="text-sm text-zinc-500">Busca medidores cercanos a tu posición</p>
+                  <p className="font-semibold text-slate-900 dark:text-white">Por geolocalización</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Busca medidores cercanos a tu posición</p>
                 </div>
               </button>
             </div>
@@ -478,27 +496,27 @@ export default function TomarLecturaModal({
 
               {/* Resultado de búsqueda */}
               {medidorSel && (
-                <div className="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-950/30">
+                <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-950/20 p-4">
                   <div className="mb-2 flex items-center gap-2">
-                    <svg className="h-4 w-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <svg className="h-4 w-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <span className="text-sm font-medium text-green-700 dark:text-green-400">
+                    <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
                       Medidor encontrado
                     </span>
                   </div>
-                  <p className="font-semibold text-zinc-900 dark:text-zinc-50">{medidorSel.socio_nombre}</p>
-                  <p className="text-sm text-zinc-500">{medidorSel.ubicacion_texto}</p>
-                  <p className="mt-2 text-sm text-zinc-500">
+                  <p className="font-semibold text-slate-900 dark:text-white">{medidorSel.socio_nombre}</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">{medidorSel.ubicacion_texto}</p>
+                  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                     Lectura anterior:{" "}
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
                       {formatLectura(medidorSel.ultima_lectura)} m³
                     </span>
                   </p>
                 </div>
               )}
 
-              <div className="flex gap-3 pt-1">
+              <div className="flex gap-3 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                 <Button type="button" variant="outline" onClick={() => setStep("metodo")}>
                   Atrás
                 </Button>
@@ -514,14 +532,14 @@ export default function TomarLecturaModal({
           {/* ══ PASO: Geolocalizando ════════════════════════════════════════════ */}
           {step === "geolocalizando" && (
             <div className="flex flex-col items-center py-10 text-center">
-              <svg className="mb-4 h-12 w-12 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
+              <svg className="mb-4 h-10 w-10 animate-spin text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
-              <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                 Obteniendo tu ubicación...
               </p>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-slate-400">
                 Asegúrate de tener el GPS activado
               </p>
             </div>
@@ -530,7 +548,7 @@ export default function TomarLecturaModal({
           {/* ══ PASO: Medidores cercanos ════════════════════════════════════════ */}
           {step === "cercanos" && (
             <div className="space-y-3">
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
                 Medidores sin lectura este mes, ordenados por proximidad:
               </p>
               <div className="space-y-2">
@@ -539,19 +557,19 @@ export default function TomarLecturaModal({
                     key={m.id}
                     type="button"
                     onClick={() => handleSeleccionarMedidor(m)}
-                    className="flex w-full items-center justify-between rounded-xl border border-zinc-200 bg-white p-4 text-left transition hover:border-blue-400 hover:bg-blue-50 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-blue-500"
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] p-4 text-left transition hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/5 dark:hover:border-[var(--color-neon-cyan)] dark:hover:bg-[var(--color-neon-cyan)]/5"
                   >
                     <div>
-                      <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                      <p className="font-medium text-slate-900 dark:text-white">
                         {m.socio_nombre}
                       </p>
-                      <p className="text-xs text-zinc-500">{m.numero_serie} · {m.ubicacion_texto}</p>
-                      <p className="mt-1 text-xs text-zinc-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{m.numero_serie} · {m.ubicacion_texto}</p>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                         Últ. lectura:{" "}
                         <span className="font-medium">{formatLectura(m.ultima_lectura)} m³</span>
                       </p>
                     </div>
-                    <span className="ml-3 shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+                    <span className="ml-3 shrink-0 rounded-full bg-[var(--color-primary)]/10 dark:bg-[var(--color-neon-cyan)]/10 px-2.5 py-1 text-xs font-semibold text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]">
                       {formatDistancia(m.distancia_m)}
                     </span>
                   </button>
@@ -567,20 +585,20 @@ export default function TomarLecturaModal({
           {step === "lectura" && medidorSel && (
             <div className="space-y-4">
               {/* Info del medidor */}
-              <div className="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/50">
-                <p className="font-semibold text-zinc-900 dark:text-zinc-50">{medidorSel.socio_nombre}</p>
-                <p className="text-sm text-zinc-500">{medidorSel.ubicacion_texto}</p>
-                <p className="mt-1 text-xs font-mono text-zinc-400">{medidorSel.numero_serie}</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 px-4 py-3">
+                <p className="font-semibold text-slate-900 dark:text-white">{medidorSel.socio_nombre}</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{medidorSel.ubicacion_texto}</p>
+                <p className="mt-1 text-xs font-mono text-slate-400">{medidorSel.numero_serie}</p>
               </div>
 
               {/* Lectura anterior (referencia) */}
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800">
-                <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.02] px-4 py-3">
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                   Lectura anterior
                 </p>
-                <p className="mt-1 text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+                <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
                   {formatLectura(medidorSel.ultima_lectura)}{" "}
-                  <span className="text-base font-normal text-zinc-400">m³</span>
+                  <span className="text-base font-normal text-slate-400">m³</span>
                 </p>
               </div>
 
@@ -605,7 +623,7 @@ export default function TomarLecturaModal({
                   <p className="mt-1 text-sm text-red-500">{errorLectura}</p>
                 )}
                 {lecturaActual && !errorLectura && !isNaN(lecturaActualNum) && lecturaActualNum > lecturaAnterior && (
-                  <p className="mt-1 text-sm text-green-600 dark:text-green-400">
+                  <p className="mt-1 text-sm text-emerald-600 dark:text-emerald-400">
                     Consumo este mes: <strong>{formatLectura(consumo)} m³</strong>
                   </p>
                 )}
@@ -613,7 +631,7 @@ export default function TomarLecturaModal({
 
               {/* Foto del medidor (opcional) */}
               <div>
-                <Label>Foto del medidor (opcional)</Label>
+                <Label>Foto del medidor <span className="text-slate-400 font-normal">(opcional)</span></Label>
                 <input
                   ref={fotoInputRef}
                   type="file"
@@ -632,7 +650,7 @@ export default function TomarLecturaModal({
                     <button
                       type="button"
                       onClick={() => fotoInputRef.current?.click()}
-                      className="text-sm text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-sm text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)] hover:underline"
                     >
                       Cambiar foto
                     </button>
@@ -641,7 +659,7 @@ export default function TomarLecturaModal({
                   <button
                     type="button"
                     onClick={() => fotoInputRef.current?.click()}
-                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-zinc-300 py-5 text-sm text-zinc-500 transition hover:border-blue-400 hover:text-blue-600 dark:border-zinc-700 dark:hover:border-blue-500"
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 dark:border-white/10 py-5 text-sm text-slate-500 transition hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] dark:hover:border-[var(--color-neon-cyan)] dark:hover:text-[var(--color-neon-cyan)]"
                   >
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
@@ -654,18 +672,18 @@ export default function TomarLecturaModal({
 
               {/* Observación (opcional) */}
               <div>
-                <Label htmlFor="observacion">Observación (opcional)</Label>
+                <Label htmlFor="observacion">Observación <span className="text-slate-400 font-normal">(opcional)</span></Label>
                 <textarea
                   id="observacion"
                   value={observacion}
                   onChange={(e) => setObservacion(e.target.value)}
                   placeholder="Daño en el medidor, acceso dificultoso, etc."
                   rows={2}
-                  className="mt-1 w-full resize-none rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50"
+                  className={`${textareaCls} mt-1`}
                 />
               </div>
 
-              <div className="flex gap-3 pt-1">
+              <div className="flex gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                 <Button type="button" variant="outline" onClick={handleCambiarMedidor}>
                   Cambiar medidor
                 </Button>
@@ -680,7 +698,7 @@ export default function TomarLecturaModal({
           {step === "resumen" && medidorSel && (
             <div className="space-y-4">
               {!navigator.onLine && (
-                <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                <div className="flex items-center gap-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
                   <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
                   </svg>
@@ -688,7 +706,7 @@ export default function TomarLecturaModal({
                 </div>
               )}
 
-              <div className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
                 {[
                   ["Medidor",          medidorSel.numero_serie],
                   ["Titular",          medidorSel.socio_nombre],
@@ -699,21 +717,21 @@ export default function TomarLecturaModal({
                   ["Método",           metodo === "manual" ? "Manual" : "Geolocalización"],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between px-4 py-2.5 text-sm">
-                    <span className="text-zinc-500">{label}</span>
-                    <span className="font-medium text-zinc-900 dark:text-zinc-50">{value}</span>
+                    <span className="text-slate-500 dark:text-slate-400">{label}</span>
+                    <span className="font-medium text-slate-900 dark:text-white">{value}</span>
                   </div>
                 ))}
 
                 {observacion && (
                   <div className="px-4 py-2.5 text-sm">
-                    <span className="text-zinc-500">Observación</span>
-                    <p className="mt-1 text-zinc-700 dark:text-zinc-300">{observacion}</p>
+                    <span className="text-slate-500 dark:text-slate-400">Observación</span>
+                    <p className="mt-1 text-slate-700 dark:text-slate-300">{observacion}</p>
                   </div>
                 )}
 
                 {fotoPreview && (
                   <div className="px-4 py-3">
-                    <span className="text-sm text-zinc-500">Foto</span>
+                    <span className="text-sm text-slate-500 dark:text-slate-400">Foto</span>
                     <img
                       src={fotoPreview}
                       alt="Evidencia"
@@ -724,12 +742,12 @@ export default function TomarLecturaModal({
               </div>
 
               {errorGuardar && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-900/30 dark:text-red-400">
+                <p className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-3 py-2 text-sm text-red-600 dark:text-red-400">
                   {errorGuardar}
                 </p>
               )}
 
-              <div className="flex gap-3">
+              <div className="flex gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                 <Button type="button" variant="outline" onClick={() => setStep("lectura")}>
                   Editar
                 </Button>
@@ -743,11 +761,11 @@ export default function TomarLecturaModal({
           {/* ══ PASO: Guardando ════════════════════════════════════════════════ */}
           {step === "guardando" && (
             <div className="flex flex-col items-center py-10 text-center">
-              <svg className="mb-4 h-12 w-12 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
+              <svg className="mb-4 h-10 w-10 animate-spin text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
-              <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
                 {navigator.onLine ? "Guardando en el servidor..." : "Guardando localmente..."}
               </p>
             </div>
@@ -756,15 +774,15 @@ export default function TomarLecturaModal({
           {/* ══ PASO: Éxito ════════════════════════════════════════════════════ */}
           {step === "exito" && (
             <div className="flex flex-col items-center py-10 text-center">
-              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
-                <svg className="h-8 w-8 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/30">
+                <svg className="h-8 w-8 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </span>
-              <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
                 ¡Lectura registrada!
               </h3>
-              <p className="mt-1 text-sm text-zinc-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {guardadoOffline
                   ? "Guardada localmente. Se sincronizará cuando haya conexión."
                   : "La lectura se guardó correctamente en el servidor."}
@@ -775,7 +793,7 @@ export default function TomarLecturaModal({
               <button
                 type="button"
                 onClick={() => { resetAll(); onClose(); }}
-                className="mt-2 w-full rounded-lg py-2 text-sm text-zinc-400 hover:text-zinc-600"
+                className="mt-2 w-full rounded-lg py-2 text-sm text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
               >
                 Cerrar
               </button>

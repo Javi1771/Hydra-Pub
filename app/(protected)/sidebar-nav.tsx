@@ -30,6 +30,12 @@ const navItems = [
     href: "/lecturas",
     icon: "speed",
   },
+  {
+    label: "Almacén",
+    href: "/almacen",
+    icon: "inventory_2",
+    isNew: true,
+  },
 ];
 
 export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {
