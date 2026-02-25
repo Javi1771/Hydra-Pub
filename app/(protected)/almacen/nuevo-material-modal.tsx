@@ -1,6 +1,7 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,29 +20,31 @@ import {
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 interface FormState {
-  codigo: string;
-  nombre: string;
-  descripcion: string;
-  categoria: string;
+  codigo:        string;
+  nombre:        string;
+  descripcion:   string;
+  categoria:     string;
   unidad_medida: string;
-  ubicacion: string;
-  proveedor: string;
-  existencias: string;
-  stock_minimo: string;
-  stock_maximo: string;
+  ubicacion:     string;
+  proveedor:     string;
+  existencias:   string;
+  stock_minimo:  string;
+  stock_maximo:  string;
+  costo_unitario: string;
 }
 
 const EMPTY_FORM: FormState = {
-  codigo:        "",
-  nombre:        "",
-  descripcion:   "",
-  categoria:     "",
-  unidad_medida: "",
-  ubicacion:     "",
-  proveedor:     "",
-  existencias:   "",
-  stock_minimo:  "",
-  stock_maximo:  "",
+  codigo:         "",
+  nombre:         "",
+  descripcion:    "",
+  categoria:      "",
+  unidad_medida:  "",
+  ubicacion:      "",
+  proveedor:      "",
+  existencias:    "",
+  stock_minimo:   "",
+  stock_maximo:   "",
+  costo_unitario: "",
 };
 
 interface Props {
@@ -67,10 +70,16 @@ const textareaCls =
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) {
-  const [step, setStep]                   = useState<"form" | "summary">("form");
-  const [form, setForm]                   = useState<FormState>(EMPTY_FORM);
-  const [errors, setErrors]               = useState<Partial<FormState & { general: string }>>({});
-  const [isPending, startTransition]      = useTransition();
+  const [step, setStep]              = useState<"form" | "summary">("form");
+  const [form, setForm]              = useState<FormState>(EMPTY_FORM);
+  const [errors, setErrors]          = useState<Partial<FormState & { general: string }>>({});
+  const [isPending, startTransition] = useTransition();
+  const [opcionPrecio, setOpcionPrecio] = useState<"costo" | "margen_10">("costo");
+
+  // Resetear opción de precio si se borra el costo
+  useEffect(() => {
+    if (!form.costo_unitario.trim()) setOpcionPrecio("costo");
+  }, [form.costo_unitario]);
 
   if (!open) return null;
 
@@ -86,6 +95,7 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
     setStep("form");
     setForm(EMPTY_FORM);
     setErrors({});
+    setOpcionPrecio("costo");
     onClose();
   }
 
@@ -120,18 +130,28 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
   // ── Confirmación y guardado ────────────────────────────────────────────────
 
   function handleConfirm() {
+    const costoNum = form.costo_unitario.trim() ? parseFloat(form.costo_unitario) : null;
+    const precioVenta =
+      costoNum !== null
+        ? opcionPrecio === "margen_10"
+          ? Math.round(costoNum * 1.1 * 100) / 100
+          : costoNum
+        : null;
+
     startTransition(async () => {
       const result = await registrarMaterial({
-        codigo:        form.codigo.trim().toUpperCase(),
-        nombre:        form.nombre.trim(),
-        descripcion:   form.descripcion.trim() || null,
-        categoria:     form.categoria,
-        unidad_medida: form.unidad_medida,
-        ubicacion:     form.ubicacion.trim() || null,
-        proveedor:     form.proveedor.trim() || null,
-        existencias:   parseInt(form.existencias,  10),
-        stock_minimo:  parseInt(form.stock_minimo, 10),
-        stock_maximo:  parseInt(form.stock_maximo, 10),
+        codigo:         form.codigo.trim().toUpperCase(),
+        nombre:         form.nombre.trim(),
+        descripcion:    form.descripcion.trim() || null,
+        categoria:      form.categoria,
+        unidad_medida:  form.unidad_medida,
+        ubicacion:      form.ubicacion.trim() || null,
+        proveedor:      form.proveedor.trim() || null,
+        existencias:    parseInt(form.existencias,  10),
+        stock_minimo:   parseInt(form.stock_minimo, 10),
+        stock_maximo:   parseInt(form.stock_maximo, 10),
+        costo_unitario: costoNum,
+        precio_venta:   precioVenta,
       });
 
       if (result.success) {
@@ -148,11 +168,13 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
     });
   }
 
-  // ── Datos computados para el resumen ───────────────────────────────────────
+  // ── Datos computados ───────────────────────────────────────────────────────
 
-  const ex  = parseInt(form.existencias,  10) || 0;
-  const min = parseInt(form.stock_minimo, 10) || 0;
-  const estado = getEstadoStock(ex, min);
+  const ex       = parseInt(form.existencias,  10) || 0;
+  const min      = parseInt(form.stock_minimo, 10) || 0;
+  const estado   = getEstadoStock(ex, min);
+  const costoNum = form.costo_unitario.trim() ? parseFloat(form.costo_unitario) : null;
+  const costoTotal = costoNum !== null && ex > 0 ? costoNum * ex : null;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -350,6 +372,97 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
               </div>
             </div>
 
+            {/* ── Precio — solo cuando hay existencias iniciales ─────────── */}
+            {ex > 0 && (
+              <div className="space-y-3">
+                <div>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Precio del lote inicial
+                  </p>
+                  <p className="mb-3 text-xs text-slate-400">
+                    Al registrar existencias iniciales se crea un lote de inventario. Define su costo para
+                    habilitar el control de salidas por precio.
+                  </p>
+                  <Label htmlFor="nm-costo">
+                    Costo unitario (MXN) <span className="text-slate-400 font-normal">(opcional)</span>
+                  </Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">$</span>
+                    <Input
+                      id="nm-costo"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={form.costo_unitario}
+                      onChange={(e) => set("costo_unitario", e.target.value)}
+                      placeholder="0.00"
+                      className="pl-7"
+                    />
+                  </div>
+                  {errors.costo_unitario && (
+                    <p className="mt-1 text-xs text-red-500">{errors.costo_unitario}</p>
+                  )}
+                </div>
+
+                {/* Toggle precio de venta — solo si hay costo */}
+                {costoNum !== null && (
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                    <div className="px-4 py-2.5 bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06]">
+                      <div className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[15px] text-slate-500">sell</span>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Precio de venta
+                        </p>
+                      </div>
+                    </div>
+                    <div className="px-4 py-3 space-y-2">
+                      <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                        opcionPrecio === "costo"
+                          ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20"
+                          : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                      }`}>
+                        <div className="flex items-center gap-2.5">
+                          <input type="radio" name="nm-opcion-precio" value="costo"
+                            checked={opcionPrecio === "costo"}
+                            onChange={() => setOpcionPrecio("costo")}
+                            className="accent-cyan-500" />
+                          <div>
+                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Al costo de compra</p>
+                            <p className="text-xs text-slate-400">Sin margen de ganancia</p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                          ${costoNum.toFixed(2)}
+                        </span>
+                      </label>
+                      <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                        opcionPrecio === "margen_10"
+                          ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20"
+                          : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                      }`}>
+                        <div className="flex items-center gap-2.5">
+                          <input type="radio" name="nm-opcion-precio" value="margen_10"
+                            checked={opcionPrecio === "margen_10"}
+                            onChange={() => setOpcionPrecio("margen_10")}
+                            className="accent-emerald-500" />
+                          <div>
+                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                              Con margen del 10%
+                              <span className="ml-2 rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+10%</span>
+                            </p>
+                            <p className="text-xs text-slate-400">Precio de venta sugerido</p>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                          ${(costoNum * 1.1).toFixed(2)}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Acciones */}
             <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
               <Button type="button" variant="outline" onClick={handleClose}>
@@ -441,6 +554,36 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
                   </span>
                 </div>
               </div>
+
+              {/* Precio del lote inicial */}
+              {ex > 0 && costoNum !== null && (
+                <div className="px-4 py-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">Precio del lote inicial</p>
+                  <div className="grid grid-cols-3 gap-x-6 gap-y-1">
+                    <div>
+                      <p className="text-xs text-slate-400">Costo unitario</p>
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">${costoNum.toFixed(2)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-400">Precio de venta</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-semibold text-sky-700 dark:text-sky-400">
+                          ${(opcionPrecio === "margen_10" ? costoNum * 1.1 : costoNum).toFixed(2)}
+                        </p>
+                        {opcionPrecio === "margen_10" && (
+                          <span className="rounded bg-emerald-100 dark:bg-emerald-900/30 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+10%</span>
+                        )}
+                      </div>
+                    </div>
+                    {costoTotal !== null && (
+                      <div>
+                        <p className="text-xs text-slate-400">Costo total</p>
+                        <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">${costoTotal.toFixed(2)}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Acciones */}

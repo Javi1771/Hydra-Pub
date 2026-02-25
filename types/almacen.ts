@@ -86,6 +86,7 @@ export const MOTIVOS_SALIDA = [
   "reemplazo_equipo",
   "emergencia",
   "obra_proyecto",
+  "venta_directa",
 ] as const;
 
 export type MotivoSalida = (typeof MOTIVOS_SALIDA)[number];
@@ -97,6 +98,7 @@ export const MOTIVO_LABELS: Record<MotivoSalida, string> = {
   reemplazo_equipo: "Reemplazo de equipo",
   emergencia:       "Emergencia",
   obra_proyecto:    "Obra / Proyecto",
+  venta_directa:    "Venta directa",
 };
 
 export const MOTIVO_COLORS: Record<MotivoSalida, string> = {
@@ -106,7 +108,35 @@ export const MOTIVO_COLORS: Record<MotivoSalida, string> = {
   reemplazo_equipo:  "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20",
   emergencia:        "bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400 border border-rose-200 dark:border-rose-500/20",
   obra_proyecto:     "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400 border border-violet-200 dark:border-violet-500/20",
+  venta_directa:     "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20",
 };
+
+// ─── Tipo de salida (venta vs uso comunitario) ────────────────────────────────
+
+export const TIPOS_SALIDA_MOVIMIENTO = ["venta", "uso_comunitario"] as const;
+export type TipoSalidaMovimiento = (typeof TIPOS_SALIDA_MOVIMIENTO)[number];
+
+export const TIPO_SALIDA_LABELS: Record<TipoSalidaMovimiento, string> = {
+  venta:           "Venta",
+  uso_comunitario: "Uso comunitario",
+};
+
+export const TIPO_SALIDA_COLORS: Record<TipoSalidaMovimiento, string> = {
+  venta:           "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400 border border-sky-200 dark:border-sky-500/20",
+  uso_comunitario: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400 border border-violet-200 dark:border-violet-500/20",
+};
+
+// ─── Proveedor de entrada (para selección en salida) ──────────────────────────
+
+export interface ProveedorEntrada {
+  proveedor: string;
+  costo_unitario: number | null;
+  precio_venta: number | null;
+  cantidad_total: number;
+  /** Stock real disponible de este proveedor (sum de cantidad_restante de sus lotes) */
+  cantidad_restante: number;
+  ultima_entrada: string;
+}
 
 // ─── Estado de stock ──────────────────────────────────────────────────────────
 
@@ -126,13 +156,13 @@ export const ESTADO_STOCK_COLORS: Record<EstadoStock, string> = {
 
 /**
  * Calcula el estado de stock de un material.
- * - critico: sin existencias
- * - minimo:  existencias <= stock_minimo
+ * - critico: existencias < stock_minimo (por debajo del mínimo)
+ * - minimo:  existencias === stock_minimo (exactamente en el mínimo)
  * - optimo:  existencias > stock_minimo
  */
 export function getEstadoStock(existencias: number, stockMinimo: number): EstadoStock {
-  if (existencias <= 0) return "critico";
-  if (existencias <= stockMinimo) return "minimo";
+  if (existencias < stockMinimo) return "critico";
+  if (existencias === stockMinimo) return "minimo";
   return "optimo";
 }
 
@@ -169,6 +199,11 @@ export interface SalidaMaterial {
   observaciones: string | null;
   existencias_antes: number;
   existencias_despues: number;
+  tipo_salida: TipoSalidaMovimiento;
+  proveedor_origen: string | null;
+  precio_venta_aplicado: number | null;
+  /** Desglose por proveedor cuando la salida es mixta o atribuida */
+  detalle_por_proveedor: { proveedor: string; cantidad: number }[] | null;
   created_at: string;
 }
 
@@ -191,6 +226,10 @@ export interface EntradaMaterial {
   proveedor: string | null;
   costo_unitario: number | null;
   costo_total: number | null;
+  /** Precio al que se venderá este lote (al costo o con margen). Congelado. */
+  precio_venta: number | null;
+  /** Unidades restantes de este lote. Se decrementa con FIFO en cada salida. */
+  cantidad_restante: number;
   observaciones: string | null;
   existencias_antes: number;
   existencias_despues: number;

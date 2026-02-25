@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { registrarEntrada } from "./actions";
+import { registrarEntrada, obtenerProveedoresPrevios } from "./actions";
 import { notify } from "@/lib/notify";
 import {
   CATEGORIA_LABELS,
@@ -13,6 +13,7 @@ import {
   ESTADO_STOCK_COLORS,
   getEstadoStock,
   type Material,
+  type ProveedorEntrada,
 } from "@/types/almacen";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -94,6 +95,35 @@ export default function RegistrarEntradaModal({
   const [, startSearch]                   = useTransition();
   const debounceRef                       = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Precio de venta: "costo" = sin margen, "margen_10" = +10%
+  const [opcionPrecio, setOpcionPrecio]           = useState<"costo" | "margen_10">("costo");
+
+  // Proveedores que ya han surtido este material (cargados al seleccionar material)
+  const [proveedoresExistentes, setProveedoresExistentes] = useState<ProveedorEntrada[]>([]);
+  const [cargandoProveedores, setCargandoProveedores]     = useState(false);
+  // Último precio del proveedor seleccionado — para detectar cambio de precio
+  const [precioRef, setPrecioRef] = useState<{ costo: number | null; venta: number | null } | null>(null);
+
+  // Cargar proveedores cada vez que cambia el material seleccionado
+  // useEffect ANTES del return condicional (regla de hooks)
+  useEffect(() => {
+    if (!selected) {
+      setProveedoresExistentes([]);
+      setCargandoProveedores(false);
+      return;
+    }
+
+    let active = true;
+    setCargandoProveedores(true);
+
+    obtenerProveedoresPrevios(selected.id)
+      .then((provs) => { if (active) setProveedoresExistentes(provs); })
+      .catch(() =>    { if (active) setProveedoresExistentes([]); })
+      .finally(() =>  { if (active) setCargandoProveedores(false); });
+
+    return () => { active = false; };
+  }, [selected?.id]); // dependencia primitiva — evita re-renders innecesarios
+
   // IMPORTANTE: useCallback debe ir ANTES del return condicional
   const handleSearch = useCallback(
     (q: string) => {
@@ -137,14 +167,40 @@ export default function RegistrarEntradaModal({
     setSelected(null);
     setForm(EMPTY_FORM);
     setErrors({});
+    setOpcionPrecio("costo");
+    setProveedoresExistentes([]);
+    setPrecioRef(null);
     onClose();
   }
 
   function handleSelectMaterial(m: Material) {
-    setSelected(m);
+    setSelected(m); // dispara el useEffect que carga los proveedores
     setStep("form");
     setForm(EMPTY_FORM);
     setErrors({});
+    setOpcionPrecio("costo");
+    setPrecioRef(null);
+  }
+
+  /** Al hacer clic en una tarjeta de proveedor existente: pre-llena nombre y precio */
+  function handleSeleccionarProveedor(p: ProveedorEntrada) {
+    // Si ya estaba seleccionado, deseleccionar
+    if (form.proveedor.trim() === p.proveedor) {
+      set("proveedor", "");
+      set("costo_unitario", "");
+      setPrecioRef(null);
+      return;
+    }
+    set("proveedor", p.proveedor);
+    set("costo_unitario", p.costo_unitario !== null ? String(p.costo_unitario) : "");
+    setPrecioRef({ costo: p.costo_unitario, venta: p.precio_venta });
+    // Inferir opcionPrecio del último lote del proveedor
+    if (p.costo_unitario !== null && p.precio_venta !== null) {
+      const ratio = p.precio_venta / p.costo_unitario;
+      setOpcionPrecio(Math.abs(ratio - 1.1) < 0.005 ? "margen_10" : "costo");
+    } else {
+      setOpcionPrecio("costo");
+    }
   }
 
   // ── Validación del formulario de entrada ───────────────────────────────────
@@ -180,12 +236,21 @@ export default function RegistrarEntradaModal({
       ? parseFloat(form.costo_unitario)
       : undefined;
 
+    const costoNum = costoUnitario ?? null;
+    const precioVenta =
+      costoNum !== null
+        ? opcionPrecio === "margen_10"
+          ? Math.round(costoNum * 1.1 * 100) / 100
+          : costoNum
+        : null;
+
     startTransition(async () => {
       const result = await registrarEntrada({
         material_id:    selected.id,
         cantidad:       parseInt(form.cantidad, 10),
         proveedor:      form.proveedor.trim() || undefined,
         costo_unitario: costoUnitario,
+        precio_venta:   precioVenta,
         observaciones:  form.observaciones.trim() || undefined,
       });
 
@@ -210,6 +275,13 @@ export default function RegistrarEntradaModal({
   const estadoDespues = selected ? getEstadoStock(despues, selected.stock_minimo) : "optimo";
   const costoUnit     = form.costo_unitario.trim() ? parseFloat(form.costo_unitario) : null;
   const costoTotal    = costoUnit !== null && qty > 0 ? costoUnit * qty : null;
+
+  // Detectar si el costo fue modificado respecto al precio del proveedor seleccionado
+  const hayCambioPrecio =
+    precioRef !== null &&
+    costoUnit !== null &&
+    precioRef.costo !== null &&
+    Math.abs(costoUnit - precioRef.costo) > 0.001;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -426,16 +498,80 @@ export default function RegistrarEntradaModal({
             <SectionDivider
               icon="local_shipping"
               label="Proveedor y costo"
-              description="Datos del proveedor y costo del abastecimiento (opcional)"
+              description="Selecciona un proveedor anterior o escribe uno nuevo"
             />
 
+            {/* ── Tarjetas de proveedores existentes ── */}
+            {cargandoProveedores && (
+              <div className="flex items-center gap-2 text-xs text-slate-400 py-1">
+                <svg className="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Cargando proveedores anteriores…
+              </div>
+            )}
+
+            {!cargandoProveedores && proveedoresExistentes.length > 0 && (
+              <div>
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Proveedores anteriores
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {proveedoresExistentes.map((p) => {
+                    const isSelected = form.proveedor.trim() === p.proveedor;
+                    return (
+                      <button
+                        key={p.proveedor}
+                        type="button"
+                        onClick={() => handleSeleccionarProveedor(p)}
+                        className={`rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+                          isSelected
+                            ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20 ring-1 ring-cyan-400/30"
+                            : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                        }`}
+                      >
+                        <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                          {isSelected && (
+                            <span className="material-symbols-outlined text-[13px] text-cyan-500">check_circle</span>
+                          )}
+                          {p.proveedor}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2 text-slate-400">
+                          {p.costo_unitario !== null ? (
+                            <span>Últ. costo: <strong className="text-slate-600 dark:text-slate-300">${p.costo_unitario.toFixed(2)}</strong></span>
+                          ) : (
+                            <span>Sin costo registrado</span>
+                          )}
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            p.cantidad_restante > 0
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                              : "bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-500"
+                          }`}>
+                            {p.cantidad_restante > 0 ? `${p.cantidad_restante} en stock` : "Sin stock"}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Campos de proveedor y costo */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="e-proveedor">Proveedor</Label>
+                <Label htmlFor="e-proveedor">
+                  {proveedoresExistentes.length > 0 ? "Proveedor (o escribe uno nuevo)" : "Proveedor"}
+                </Label>
                 <Input
                   id="e-proveedor"
                   value={form.proveedor}
-                  onChange={(e) => set("proveedor", e.target.value)}
+                  onChange={(e) => {
+                    set("proveedor", e.target.value);
+                    // Si el usuario escribe manualmente, quitar referencia de precio
+                    if (precioRef !== null) setPrecioRef(null);
+                  }}
                   placeholder="Nombre del proveedor"
                   className="mt-1"
                 />
@@ -460,6 +596,96 @@ export default function RegistrarEntradaModal({
                 {errors.costo_unitario && <p className="mt-1 text-xs text-red-500">{errors.costo_unitario}</p>}
               </div>
             </div>
+
+            {/* Aviso de cambio de precio */}
+            {hayCambioPrecio && precioRef?.costo !== null && (
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-700/30 px-3 py-2.5 flex items-start gap-2">
+                <span className="material-symbols-outlined text-[16px] text-amber-600 dark:text-amber-400 mt-0.5 shrink-0">
+                  price_change
+                </span>
+                <div className="text-xs text-amber-700 dark:text-amber-300">
+                  <p className="font-medium">Cambio de precio detectado</p>
+                  <p className="mt-0.5 text-amber-600 dark:text-amber-400">
+                    El precio anterior de <strong>{form.proveedor}</strong> era{" "}
+                    <strong>${precioRef.costo!.toFixed(2)}</strong>. El nuevo precio aplica{" "}
+                    <strong>solo a este lote</strong> — los registros anteriores no cambian.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Precio de venta — solo si se capturó costo */}
+            {costoUnit !== null && (
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[16px] text-slate-500">sell</span>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Precio de venta
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    ¿A qué precio se venderá este material al momento de la salida?
+                  </p>
+                </div>
+                <div className="px-4 py-3 space-y-2">
+                  {/* Opción: Al costo */}
+                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                    opcionPrecio === "costo"
+                      ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20"
+                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="opcion-precio"
+                        value="costo"
+                        checked={opcionPrecio === "costo"}
+                        onChange={() => setOpcionPrecio("costo")}
+                        className="accent-cyan-500"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Al costo de compra</p>
+                        <p className="text-xs text-slate-400">Sin margen de ganancia</p>
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">
+                      ${costoUnit.toFixed(2)}
+                    </span>
+                  </label>
+
+                  {/* Opción: +10% margen */}
+                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                    opcionPrecio === "margen_10"
+                      ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20"
+                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="opcion-precio"
+                        value="margen_10"
+                        checked={opcionPrecio === "margen_10"}
+                        onChange={() => setOpcionPrecio("margen_10")}
+                        className="accent-emerald-500"
+                      />
+                      <div>
+                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                          Con margen del 10%
+                          <span className="ml-2 rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            +10%
+                          </span>
+                        </p>
+                        <p className="text-xs text-slate-400">Precio de venta sugerido para recuperar inversión</p>
+                      </div>
+                    </div>
+                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
+                      ${(costoUnit * 1.1).toFixed(2)}
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
 
             {/* Sección: Observaciones */}
             <SectionDivider
@@ -581,6 +807,26 @@ export default function RegistrarEntradaModal({
                       <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                         ${costoTotal.toFixed(2)}
                       </p>
+                    </div>
+                  )}
+                  {costoUnit !== null && (
+                    <div>
+                      <p className="text-xs text-slate-400">Precio de venta unitario</p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold text-sky-700 dark:text-sky-400">
+                          ${(opcionPrecio === "margen_10" ? costoUnit * 1.1 : costoUnit).toFixed(2)}
+                        </p>
+                        {opcionPrecio === "margen_10" && (
+                          <span className="rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            +10% margen
+                          </span>
+                        )}
+                        {hayCambioPrecio && (
+                          <span className="rounded-md bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                            Nuevo precio
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                   {form.observaciones.trim() && (

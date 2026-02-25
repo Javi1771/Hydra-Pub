@@ -11,15 +11,10 @@ import {
   MOTIVO_COLORS,
   UNIDAD_LABELS,
   UNIDAD_ABREV,
-  ESTADO_STOCK_LABELS,
-  ESTADO_STOCK_COLORS,
-  CATEGORIAS_MATERIAL,
-  getEstadoStock,
   type Material,
   type EntradaMaterial,
   type SalidaMaterial,
   type MovimientoKardex,
-  type EstadoStock,
   type MotivoSalida,
 } from "@/types/almacen";
 
@@ -38,7 +33,6 @@ interface Filtros {
   fechaDesde: string;
   fechaHasta: string;
   materialId: string;
-  estadoStock: "" | EstadoStock;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -51,7 +45,6 @@ const EMPTY_FILTROS: Filtros = {
   fechaDesde: "",
   fechaHasta: "",
   materialId: "",
-  estadoStock: "",
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -109,13 +102,6 @@ export default function KardexTab({ entradas, salidas, materiales, loading }: Pr
     );
   }, [entradas, salidas]);
 
-  // ── Estado de stock por material ─────────────────────────────────────────
-  const estadoMaterial = useMemo(() => {
-    const map = new Map<string, EstadoStock>();
-    for (const m of materiales) map.set(m.id, getEstadoStock(m.existencias, m.stock_minimo));
-    return map;
-  }, [materiales]);
-
   // ── Listado de materiales únicos para el filtro ───────────────────────────
   const materialesUnicos = useMemo(() => {
     const seen = new Set<string>();
@@ -138,7 +124,6 @@ export default function KardexTab({ entradas, salidas, materiales, loading }: Pr
       if (q && !m.nombre_material.toLowerCase().includes(q) && !m.codigo_material.toLowerCase().includes(q)) return false;
       if (filtros.tipo && m.tipo !== filtros.tipo) return false;
       if (filtros.materialId && m.material_id !== filtros.materialId) return false;
-      if (filtros.estadoStock && estadoMaterial.get(m.material_id) !== filtros.estadoStock) return false;
       const ts = new Date(m.created_at).getTime();
       if (desde && ts < desde) return false;
       if (hasta && ts > hasta) return false;
@@ -239,18 +224,6 @@ export default function KardexTab({ entradas, salidas, materiales, loading }: Pr
             {materialesUnicos.map((m) => (
               <option key={m.id} value={m.id}>{m.codigo} — {m.nombre}</option>
             ))}
-          </select>
-
-          {/* Estado de stock */}
-          <select
-            value={filtros.estadoStock}
-            onChange={(e) => setFiltro("estadoStock", e.target.value as Filtros["estadoStock"])}
-            className={`${selectClass} w-44`}
-          >
-            <option value="">Todos los estados</option>
-            <option value="optimo">Óptimo</option>
-            <option value="minimo">Mínimo</option>
-            <option value="critico">Crítico</option>
           </select>
 
           {/* Exportar */}

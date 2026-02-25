@@ -17,7 +17,6 @@ import {
   MOTIVOS_SALIDA,
   MOTIVO_LABELS,
   MOTIVO_COLORS,
-  UNIDAD_LABELS,
   UNIDAD_ABREV,
   ESTADO_STOCK_LABELS,
   ESTADO_STOCK_COLORS,
@@ -139,15 +138,17 @@ export default function AlmacenPage() {
     setPageEnt(Math.min(Math.max(1, p), totalPagesEnt));
   }
 
-  // ── Proveedores por material (acumulado de entradas) ───────────────────────
+  // ── Proveedores por material (stock restante real, por FIFO) ───────────────
   const proveedoresPorMaterial = useMemo(() => {
     const map = new Map<string, Map<string, number>>();
     for (const e of entradas) {
       const prov = e.proveedor?.trim();
       if (!prov) continue;
+      const restante = e.cantidad_restante ?? e.cantidad;
+      if (restante <= 0) continue;
       if (!map.has(e.material_id)) map.set(e.material_id, new Map());
       const pm = map.get(e.material_id)!;
-      pm.set(prov, (pm.get(prov) ?? 0) + e.cantidad);
+      pm.set(prov, (pm.get(prov) ?? 0) + restante);
     }
     return map;
   }, [entradas]);
