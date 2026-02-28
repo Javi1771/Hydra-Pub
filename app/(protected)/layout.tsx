@@ -41,7 +41,7 @@ export default async function ProtectedLayout({
       />
 
       {/* Main content */}
-      <main className="flex-1 relative z-10 flex flex-col h-screen overflow-y-auto min-w-0 bg-[#f1f5f9] dark:bg-[#0d1117]">
+      <main className="flex-1 flex flex-col h-screen overflow-y-auto min-w-0 bg-[#f1f5f9] dark:bg-[#0d1117]">
         {children}
       </main>
 

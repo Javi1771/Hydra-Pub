@@ -5,28 +5,30 @@ import dynamic from "next/dynamic";
 import { registrarSocio, verificarCurp, verificarRfc } from "./actions";
 import { registroSocioSchema } from "./schema";
 import { DocumentUpload } from "@/components/document-upload";
+import { Button } from "@/components/ui/button";
+import { SectionDivider } from "@/components/ui/section-divider";
 import type { RegistroResult } from "./actions";
 
 const LocationMap = dynamic(() => import("./location-map"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[300px] w-full items-center justify-center rounded border border-zinc-300 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
-      <span className="text-sm text-zinc-500">Cargando mapa...</span>
+    <div className="flex h-[300px] w-full items-center justify-center rounded border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.03]">
+      <span className="text-sm text-slate-500">Cargando mapa...</span>
     </div>
   ),
 });
 
 const inputBase =
-  "w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-black outline-none transition-colors focus:ring-2 dark:bg-zinc-900 dark:text-zinc-50";
+  "w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:ring-1 dark:bg-[var(--panel-bg)] dark:text-slate-200";
 const inputNormal =
-  `${inputBase} border-zinc-300 focus:border-blue-500 focus:ring-blue-500/20 dark:border-zinc-700`;
+  `${inputBase} border-slate-200 focus:border-cyan-400 focus:ring-cyan-400/30 dark:border-white/10`;
 const inputError =
-  `${inputBase} border-red-400 focus:border-red-500 focus:ring-red-500/20`;
+  `${inputBase} border-red-400 focus:border-red-500 focus:ring-1 focus:ring-red-500/20`;
 const inputSuccess =
-  `${inputBase} border-green-400 focus:border-green-500 focus:ring-green-500/20`;
+  `${inputBase} border-green-400 focus:border-green-500 focus:ring-1 focus:ring-green-500/20`;
 
 const labelClass =
-  "mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300";
+  "mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300";
 
 function FieldError({ errors }: { errors?: string[] }) {
   if (!errors || errors.length === 0) return null;
@@ -37,15 +39,6 @@ function FieldError({ errors }: { errors?: string[] }) {
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="border-b border-zinc-200 pb-2 dark:border-zinc-700">
-      <h3 className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
-        {children}
-      </h3>
-    </div>
-  );
-}
 
 async function submitAction(
   _prev: RegistroResult,
@@ -210,20 +203,13 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
           Folio asignado: <span className="font-bold">{state.folio}</span>
         </p>
         {isModal && onSuccess ? (
-          <button
-            type="button"
-            onClick={onSuccess}
-            className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-          >
+          <Button type="button" onClick={onSuccess}>
             Cerrar
-          </button>
+          </Button>
         ) : (
-          <a
-            href="/registro-socios"
-            className="inline-block rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
-          >
+          <Button type="button" onClick={() => window.location.href = "/registro-socios"}>
             Registrar otro socio
-          </a>
+          </Button>
         )}
       </div>
     );
@@ -242,7 +228,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
       {/* ── Sección 1: Información del Folio ── */}
       <section className="space-y-4">
-        <SectionTitle>Folio de registro</SectionTitle>
+        <SectionDivider icon="tag" label="Folio de registro" />
         <div>
           <label className={labelClass}>Folio asignado</label>
           <input
@@ -250,15 +236,15 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             name="folio"
             value={folioInicial}
             readOnly
-            className={`${inputBase} cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400`}
+            className={`${inputBase} cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400`}
           />
-          <p className="mt-1 text-xs text-zinc-400">Se asigna automáticamente.</p>
+          <p className="mt-1 text-xs text-slate-400">Se asigna automáticamente.</p>
         </div>
       </section>
 
       {/* ── Sección 2: Datos Personales ── */}
       <section className="space-y-4">
-        <SectionTitle>Datos personales</SectionTitle>
+        <SectionDivider icon="person" label="Datos personales" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -310,8 +296,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
               style={{ textTransform: "uppercase" }}
             />
             {curpStatus === "checking" && (
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
-                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-zinc-400" />
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
                 Verificando disponibilidad...
               </p>
             )}
@@ -361,8 +347,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             className={getInputClass("domicilio")}
           />
           {geocoding && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-blue-400" />
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
               Buscando ubicación en el mapa...
             </p>
           )}
@@ -371,8 +357,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
               {/* ── Sección 6: Ubicación ── */}
       <section className="space-y-4">
-        <SectionTitle>Ubicación de la toma de agua</SectionTitle>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <SectionDivider icon="location_on" label="Ubicación de la toma de agua" />
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Haz clic en el mapa para marcar la ubicación exacta de la toma del socio.
         </p>
         <LocationMap onLocationSelect={handleLocationSelect} externalPosition={geocodedPosition} />
@@ -394,7 +380,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
       {/* ── Sección 3: Contacto ── */}
       <section className="space-y-4">
-        <SectionTitle>Información de contacto</SectionTitle>
+        <SectionDivider icon="contact_phone" label="Información de contacto" />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -415,7 +401,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
           </div>
           <div>
             <label htmlFor="email" className={labelClass}>
-              Email <span className="text-zinc-400 text-xs font-normal">(opcional)</span>
+              Email <span className="text-slate-400 text-xs font-normal">(opcional)</span>
             </label>
             <input
               type="email"
@@ -431,7 +417,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
         <div className="max-w-xs">
           <label htmlFor="rfc" className={labelClass}>
-            RFC <span className="text-zinc-400 text-xs font-normal">(opcional)</span>
+            RFC <span className="text-slate-400 text-xs font-normal">(opcional)</span>
           </label>
           <input
             type="text"
@@ -444,8 +430,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             style={{ textTransform: "uppercase" }}
           />
           {rfcStatus === "checking" && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-zinc-400" />
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
               Verificando disponibilidad...
             </p>
           )}
@@ -469,8 +455,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
       {/* ── Sección 4: Documentos ── */}
       <section className="space-y-4">
-        <SectionTitle>Documentos</SectionTitle>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <SectionDivider icon="folder_open" label="Documentos" />
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Sube los documentos del socio en formato PDF o imagen (JPG, PNG). Puedes arrastrar archivos o hacer clic para seleccionarlos.
         </p>
 
@@ -483,18 +469,18 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
 
       {/* ── Sección 5: Biometría ── */}
       <section className="space-y-4">
-        <SectionTitle>Datos biométricos</SectionTitle>
+        <SectionDivider icon="fingerprint" label="Datos biométricos" />
 
         <div>
           <label className={labelClass}>
-            Huella dactilar <span className="text-zinc-400 text-xs font-normal">(opcional)</span>
+            Huella dactilar <span className="text-slate-400 text-xs font-normal">(opcional)</span>
           </label>
           <input type="hidden" name="huella_hash" value={huellaHash} />
           {huellaStatus === "idle" && (
             <button
               type="button"
               onClick={() => setHuellaStatus("waiting")}
-              className="flex items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-transparent dark:text-slate-300 dark:hover:bg-white/5"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0-1.1.9-2 2-2s2 .9 2 2-2 4-2 4m-4-4c0-2.2 1.8-4 4-4s4 1.8 4 4m-8 0c0-3.3 2.7-6 6-6s6 2.7 6 6" />
@@ -520,21 +506,15 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
       </section>
 
       {/* ── Submit ── */}
-      <div className="border-t border-zinc-200 pt-6 dark:border-zinc-700">
-        <button
+      <div className="border-t border-slate-200 pt-6 dark:border-white/[0.06]">
+        <Button
           type="submit"
-          disabled={isPending || curpStatus === "duplicate" || rfcStatus === "duplicate"}
-          className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          isLoading={isPending}
+          disabled={curpStatus === "duplicate" || rfcStatus === "duplicate"}
+          className="w-full h-11"
         >
-          {isPending ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              Registrando socio...
-            </span>
-          ) : (
-            "Registrar socio"
-          )}
-        </button>
+          Registrar socio
+        </Button>
       </div>
     </form>
   );

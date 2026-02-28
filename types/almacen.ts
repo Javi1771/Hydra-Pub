@@ -131,7 +131,6 @@ export const TIPO_SALIDA_COLORS: Record<TipoSalidaMovimiento, string> = {
 export interface ProveedorEntrada {
   proveedor: string;
   costo_unitario: number | null;
-  precio_venta: number | null;
   cantidad_total: number;
   /** Stock real disponible de este proveedor (sum de cantidad_restante de sus lotes) */
   cantidad_restante: number;
@@ -202,6 +201,8 @@ export interface SalidaMaterial {
   tipo_salida: TipoSalidaMovimiento;
   proveedor_origen: string | null;
   precio_venta_aplicado: number | null;
+  /** % de margen aplicado sobre el costo al momento de la venta. null = uso comunitario o sin precio. */
+  porcentaje_margen: number | null;
   /** Desglose por proveedor cuando la salida es mixta o atribuida */
   detalle_por_proveedor: { proveedor: string; cantidad: number }[] | null;
   created_at: string;

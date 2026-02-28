@@ -39,11 +39,6 @@ export const materialSchema = z
       .min(0, "No puede ser negativo")
       .optional()
       .nullable(),
-    precio_venta: z
-      .number({ invalid_type_error: "Ingresa un número válido" })
-      .min(0, "No puede ser negativo")
-      .optional()
-      .nullable(),
   })
   .refine((d) => d.stock_maximo >= d.stock_minimo, {
     message: "El stock máximo debe ser ≥ al mínimo",
@@ -61,11 +56,6 @@ export const entradaSchema = z.object({
     .max(200, "Máximo 200 caracteres")
     .optional(),
   costo_unitario: z
-    .number({ invalid_type_error: "Ingresa un número válido" })
-    .min(0, "No puede ser negativo")
-    .optional()
-    .nullable(),
-  precio_venta: z
     .number({ invalid_type_error: "Ingresa un número válido" })
     .min(0, "No puede ser negativo")
     .optional()
@@ -99,6 +89,11 @@ export const salidaSchema = z.object({
   proveedor_origen: z.string().max(200, "Máximo 200 caracteres").optional().nullable(),
   precio_venta_aplicado: z
     .number({ invalid_type_error: "Precio inválido" })
+    .min(0, "No puede ser negativo")
+    .optional()
+    .nullable(),
+  porcentaje_margen: z
+    .number({ invalid_type_error: "Porcentaje inválido" })
     .min(0, "No puede ser negativo")
     .optional()
     .nullable(),

@@ -15,6 +15,11 @@ import {
   type Material,
   type ProveedorEntrada,
 } from "@/types/almacen";
+import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } from "@/components/ui/modal";
+import { StepProgress } from "@/components/ui/step-progress";
+import { SectionDivider } from "@/components/ui/section-divider";
+import { Alert } from "@/components/ui/alert";
+import { Textarea } from "@/components/ui/textarea";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -39,44 +44,6 @@ interface Props {
   materiales: Material[];
 }
 
-// ─── Estilos ──────────────────────────────────────────────────────────────────
-
-const textareaCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
-  "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
-  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
-  "transition-colors resize-none disabled:opacity-50";
-
-// ─── Sub-componente: separador de sección ─────────────────────────────────────
-
-function SectionDivider({
-  icon,
-  label,
-  description,
-}: {
-  icon: string;
-  label: string;
-  description?: string;
-}) {
-  return (
-    <div className="flex items-start gap-3 pt-2">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] mt-0.5">
-        <span className="material-symbols-outlined text-[15px] text-slate-500 dark:text-slate-400">
-          {icon}
-        </span>
-      </div>
-      <div className="flex-1 border-b border-slate-100 dark:border-white/[0.06] pb-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          {label}
-        </p>
-        {description && (
-          <p className="mt-0.5 text-xs text-slate-400">{description}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export default function RegistrarEntradaModal({
@@ -95,14 +62,11 @@ export default function RegistrarEntradaModal({
   const [, startSearch]                   = useTransition();
   const debounceRef                       = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Precio de venta: "costo" = sin margen, "margen_10" = +10%
-  const [opcionPrecio, setOpcionPrecio]           = useState<"costo" | "margen_10">("costo");
-
   // Proveedores que ya han surtido este material (cargados al seleccionar material)
   const [proveedoresExistentes, setProveedoresExistentes] = useState<ProveedorEntrada[]>([]);
   const [cargandoProveedores, setCargandoProveedores]     = useState(false);
-  // Último precio del proveedor seleccionado — para detectar cambio de precio
-  const [precioRef, setPrecioRef] = useState<{ costo: number | null; venta: number | null } | null>(null);
+  // Último costo del proveedor seleccionado — para detectar cambio de precio
+  const [precioRef, setPrecioRef] = useState<{ costo: number | null } | null>(null);
 
   // Cargar proveedores cada vez que cambia el material seleccionado
   // useEffect ANTES del return condicional (regla de hooks)
@@ -167,7 +131,6 @@ export default function RegistrarEntradaModal({
     setSelected(null);
     setForm(EMPTY_FORM);
     setErrors({});
-    setOpcionPrecio("costo");
     setProveedoresExistentes([]);
     setPrecioRef(null);
     onClose();
@@ -178,11 +141,10 @@ export default function RegistrarEntradaModal({
     setStep("form");
     setForm(EMPTY_FORM);
     setErrors({});
-    setOpcionPrecio("costo");
     setPrecioRef(null);
   }
 
-  /** Al hacer clic en una tarjeta de proveedor existente: pre-llena nombre y precio */
+  /** Al hacer clic en una tarjeta de proveedor existente: pre-llena nombre y costo */
   function handleSeleccionarProveedor(p: ProveedorEntrada) {
     // Si ya estaba seleccionado, deseleccionar
     if (form.proveedor.trim() === p.proveedor) {
@@ -193,14 +155,7 @@ export default function RegistrarEntradaModal({
     }
     set("proveedor", p.proveedor);
     set("costo_unitario", p.costo_unitario !== null ? String(p.costo_unitario) : "");
-    setPrecioRef({ costo: p.costo_unitario, venta: p.precio_venta });
-    // Inferir opcionPrecio del último lote del proveedor
-    if (p.costo_unitario !== null && p.precio_venta !== null) {
-      const ratio = p.precio_venta / p.costo_unitario;
-      setOpcionPrecio(Math.abs(ratio - 1.1) < 0.005 ? "margen_10" : "costo");
-    } else {
-      setOpcionPrecio("costo");
-    }
+    setPrecioRef({ costo: p.costo_unitario });
   }
 
   // ── Validación del formulario de entrada ───────────────────────────────────
@@ -236,21 +191,12 @@ export default function RegistrarEntradaModal({
       ? parseFloat(form.costo_unitario)
       : undefined;
 
-    const costoNum = costoUnitario ?? null;
-    const precioVenta =
-      costoNum !== null
-        ? opcionPrecio === "margen_10"
-          ? Math.round(costoNum * 1.1 * 100) / 100
-          : costoNum
-        : null;
-
     startTransition(async () => {
       const result = await registrarEntrada({
         material_id:    selected.id,
         cantidad:       parseInt(form.cantidad, 10),
         proveedor:      form.proveedor.trim() || undefined,
         costo_unitario: costoUnitario,
-        precio_venta:   precioVenta,
         observaciones:  form.observaciones.trim() || undefined,
       });
 
@@ -276,7 +222,7 @@ export default function RegistrarEntradaModal({
   const costoUnit     = form.costo_unitario.trim() ? parseFloat(form.costo_unitario) : null;
   const costoTotal    = costoUnit !== null && qty > 0 ? costoUnit * qty : null;
 
-  // Detectar si el costo fue modificado respecto al precio del proveedor seleccionado
+  // Detectar si el costo fue modificado respecto al último costo del proveedor seleccionado
   const hayCambioPrecio =
     precioRef !== null &&
     costoUnit !== null &&
@@ -285,52 +231,34 @@ export default function RegistrarEntradaModal({
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-8">
-      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-white/[0.06] shadow-2xl">
+  const entradaTitle = step === "search" ? "Registrar Entrada" : step === "form" ? "Datos del Abastecimiento" : "Confirmar Entrada";
+  const entradaSubtitle = step === "search" ? "Paso 1 de 3 — Selecciona el material a abastecer" : step === "form" ? "Paso 2 de 3 — Completa los datos del ingreso" : "Paso 3 de 3 — Revisa y confirma antes de guardar";
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10">
-              <span className="material-symbols-outlined text-[18px] text-emerald-600 dark:text-emerald-400">
-                input
-              </span>
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                {step === "search"
-                  ? "Registrar Entrada"
-                  : step === "form"
-                  ? "Datos del Abastecimiento"
-                  : "Confirmar Entrada"}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {step === "search"
-                  ? "Paso 1 de 3 — Selecciona el material a abastecer"
-                  : step === "form"
-                  ? "Paso 2 de 3 — Completa los datos del ingreso"
-                  : "Paso 3 de 3 — Revisa y confirma antes de guardar"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isPending}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/8 dark:hover:text-white transition-colors"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+  return (
+    <ModalBackdrop>
+      <ModalPanel size="xl">
+        <ModalAccentBar />
+        <ModalHeader
+          icon="input"
+          title={entradaTitle}
+          subtitle={entradaSubtitle}
+          onClose={handleClose}
+          disabled={isPending}
+        />
+        <StepProgress
+          steps={[
+            { key: "search" as const,  label: "Buscar" },
+            { key: "form" as const,    label: "Datos" },
+            { key: "summary" as const, label: "Confirmar" },
+          ]}
+          currentStep={step}
+        />
 
         {/* ── Step 1: Búsqueda de material ─────────────────────────────── */}
         {step === "search" && (
           <div className="px-6 py-5 space-y-4">
 
-            <div className="flex items-start gap-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 px-4 py-3">
+            <div className="flex items-start gap-3 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/[0.06] px-4 py-3">
               <span className="material-symbols-outlined text-[18px] text-slate-400 mt-0.5 shrink-0">search</span>
               <div>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Busca el material</p>
@@ -418,11 +346,11 @@ export default function RegistrarEntradaModal({
               </p>
             )}
 
-            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={handleClose}>
                 Cancelar
               </Button>
-            </div>
+            </ModalFooter>
           </div>
         )}
 
@@ -461,12 +389,7 @@ export default function RegistrarEntradaModal({
             </div>
 
             {/* Error general */}
-            {errors.general && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-4 py-3 text-sm text-red-600 dark:text-red-400 flex items-start gap-2">
-                <span className="material-symbols-outlined text-[16px] mt-0.5 shrink-0">error</span>
-                {errors.general}
-              </div>
-            )}
+            {errors.general && <Alert variant="error">{errors.general}</Alert>}
 
             {/* Sección: Cantidad */}
             <SectionDivider
@@ -614,78 +537,6 @@ export default function RegistrarEntradaModal({
               </div>
             )}
 
-            {/* Precio de venta — solo si se capturó costo */}
-            {costoUnit !== null && (
-              <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06]">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[16px] text-slate-500">sell</span>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Precio de venta
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    ¿A qué precio se venderá este material al momento de la salida?
-                  </p>
-                </div>
-                <div className="px-4 py-3 space-y-2">
-                  {/* Opción: Al costo */}
-                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
-                    opcionPrecio === "costo"
-                      ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20"
-                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                  }`}>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="radio"
-                        name="opcion-precio"
-                        value="costo"
-                        checked={opcionPrecio === "costo"}
-                        onChange={() => setOpcionPrecio("costo")}
-                        className="accent-cyan-500"
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Al costo de compra</p>
-                        <p className="text-xs text-slate-400">Sin margen de ganancia</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                      ${costoUnit.toFixed(2)}
-                    </span>
-                  </label>
-
-                  {/* Opción: +10% margen */}
-                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
-                    opcionPrecio === "margen_10"
-                      ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20"
-                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                  }`}>
-                    <div className="flex items-center gap-2.5">
-                      <input
-                        type="radio"
-                        name="opcion-precio"
-                        value="margen_10"
-                        checked={opcionPrecio === "margen_10"}
-                        onChange={() => setOpcionPrecio("margen_10")}
-                        className="accent-emerald-500"
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                          Con margen del 10%
-                          <span className="ml-2 rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            +10%
-                          </span>
-                        </p>
-                        <p className="text-xs text-slate-400">Precio de venta sugerido para recuperar inversión</p>
-                      </div>
-                    </div>
-                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                      ${(costoUnit * 1.1).toFixed(2)}
-                    </span>
-                  </label>
-                </div>
-              </div>
-            )}
 
             {/* Sección: Observaciones */}
             <SectionDivider
@@ -695,25 +546,23 @@ export default function RegistrarEntradaModal({
             />
 
             <div>
-              <textarea
+              <Textarea
                 id="e-obs"
                 value={form.observaciones}
                 onChange={(e) => set("observaciones", e.target.value)}
                 placeholder="Información adicional relevante para el registro..."
                 rows={2}
-                className={textareaCls}
               />
             </div>
 
-            {/* Acciones */}
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={() => setStep("search")}>
                 ← Atrás
               </Button>
               <Button type="submit">
                 Ver resumen →
               </Button>
-            </div>
+            </ModalFooter>
           </form>
         )}
 
@@ -809,26 +658,6 @@ export default function RegistrarEntradaModal({
                       </p>
                     </div>
                   )}
-                  {costoUnit !== null && (
-                    <div>
-                      <p className="text-xs text-slate-400">Precio de venta unitario</p>
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-sky-700 dark:text-sky-400">
-                          ${(opcionPrecio === "margen_10" ? costoUnit * 1.1 : costoUnit).toFixed(2)}
-                        </p>
-                        {opcionPrecio === "margen_10" && (
-                          <span className="rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            +10% margen
-                          </span>
-                        )}
-                        {hayCambioPrecio && (
-                          <span className="rounded-md bg-amber-100 dark:bg-amber-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400">
-                            Nuevo precio
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )}
                   {form.observaciones.trim() && (
                     <div className="col-span-2">
                       <p className="text-xs text-slate-400">Observaciones</p>
@@ -839,18 +668,17 @@ export default function RegistrarEntradaModal({
               </div>
             </div>
 
-            {/* Acciones */}
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={() => setStep("form")} disabled={isPending}>
                 ← Editar
               </Button>
               <Button onClick={handleConfirm} isLoading={isPending}>
                 Confirmar entrada
               </Button>
-            </div>
+            </ModalFooter>
           </div>
         )}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

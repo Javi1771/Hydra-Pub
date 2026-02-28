@@ -30,7 +30,7 @@ export function ThemeToggle() {
       aria-label={dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       title={dark ? 'Modo claro' : 'Modo oscuro'}
       className="
-        fixed top-4 right-4 z-40
+        fixed bottom-6 right-6 z-40
         w-8 h-8 rounded-full
         flex items-center justify-center
         bg-white/30 dark:bg-black/25

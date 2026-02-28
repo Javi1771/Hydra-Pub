@@ -6,6 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { registrarSalida, obtenerProveedoresMaterial } from "./actions";
 import { notify } from "@/lib/notify";
+import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } from "@/components/ui/modal";
+import { StepProgress } from "@/components/ui/step-progress";
+import { SectionDivider } from "@/components/ui/section-divider";
+import { Alert } from "@/components/ui/alert";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   MOTIVOS_SALIDA,
   MOTIVO_LABELS,
@@ -49,45 +55,16 @@ interface Props {
   materiales: Material[];
 }
 
-// ─── Estilos ──────────────────────────────────────────────────────────────────
+// ─── Tipos internos ───────────────────────────────────────────────────────────
 
-const selectCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
-  "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
-  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
-  "transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+type ModoMargen = "sin_margen" | "diez" | "custom";
 
-const textareaCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
-  "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
-  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
-  "transition-colors resize-none disabled:opacity-50";
 
 const inputNumCls =
   "w-16 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[var(--panel-bg)] " +
   "px-2 py-1.5 text-center text-sm font-medium text-slate-800 dark:text-slate-200 " +
   "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
   "transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none";
-
-// ─── Sub-componente: separador de sección ─────────────────────────────────────
-
-function SectionDivider({ icon, label, description }: { icon: string; label: string; description?: string }) {
-  return (
-    <div className="flex items-start gap-3 pt-2">
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] mt-0.5">
-        <span className="material-symbols-outlined text-[15px] text-slate-500 dark:text-slate-400">
-          {icon}
-        </span>
-      </div>
-      <div className="flex-1 border-b border-slate-100 dark:border-white/[0.06] pb-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</p>
-        {description && (
-          <p className="mt-0.5 text-xs text-slate-400">{description}</p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 
@@ -104,6 +81,10 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
 
   // Tipo de salida
   const [tipoSalida, setTipoSalida]                   = useState<TipoSalidaMovimiento>("uso_comunitario");
+
+  // Margen de precio para ventas
+  const [modoMargen, setModoMargen]     = useState<ModoMargen>("sin_margen");
+  const [margenCustom, setMargenCustom] = useState("");
 
   // Proveedores con stock disponible
   const [proveedoresDisponibles, setProveedoresDisp]  = useState<ProveedorEntrada[]>([]);
@@ -158,6 +139,8 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
     setForm(EMPTY_FORM);
     setErrors({});
     setTipoSalida("uso_comunitario");
+    setModoMargen("sin_margen");
+    setMargenCustom("");
     setProveedoresDisp([]);
     setCantPorProv({});
     setCantSinAtribuir(0);
@@ -283,18 +266,31 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
       ? desglose.reduce((s, d) => s + d.cantidad, 0) + cantSinAtribuir
       : parseInt(form.cantidad, 10);
 
-    // Precio de venta ponderado (promedio ponderado por cantidad)
+    // Calcular porcentaje efectivo según modo seleccionado
+    const porcentajeEfectivo: number | null =
+      tipoSalida !== "venta"
+        ? null
+        : modoMargen === "diez"
+        ? 10
+        : modoMargen === "custom"
+        ? (parseFloat(margenCustom) || 0)
+        : 0;
+
+    // Total a cobrar = suma(costo_i × qty_i) × (1 + margen%)
+    // precio_venta_aplicado = total_venta / cantidad (precio unitario promedio para BD)
     let precioVentaAplicado: number | null = null;
-    if (tipoSalida === "venta" && desglose.length > 0) {
-      let sumP = 0, sumQ = 0;
+    if (tipoSalida === "venta" && porcentajeEfectivo !== null && desglose.length > 0) {
+      let costoTotal = 0;
       for (const item of desglose) {
         const prov = proveedoresDisponibles.find((p) => p.proveedor === item.proveedor);
-        if (prov?.precio_venta != null) {
-          sumP += prov.precio_venta * item.cantidad;
-          sumQ += item.cantidad;
+        if (prov?.costo_unitario != null) {
+          costoTotal += prov.costo_unitario * item.cantidad;
         }
       }
-      if (sumQ > 0) precioVentaAplicado = Math.round((sumP / sumQ) * 100) / 100;
+      if (costoTotal > 0 && cantidadTotal > 0) {
+        const totalVenta = costoTotal * (1 + porcentajeEfectivo / 100);
+        precioVentaAplicado = Math.round((totalVenta / cantidadTotal) * 100) / 100;
+      }
     }
 
     startTransition(async () => {
@@ -308,6 +304,7 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
         tipo_salida:           tipoSalida,
         proveedor_origen:      desglose.length === 1 ? desglose[0].proveedor : null,
         precio_venta_aplicado: precioVentaAplicado,
+        porcentaje_margen:     porcentajeEfectivo,
         detalle_por_proveedor: desglose.length > 0 ? desglose : undefined,
       });
 
@@ -349,16 +346,35 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
     .filter(([, qty]) => qty > 0)
     .map(([proveedor, cantidad]) => ({ proveedor, cantidad }));
 
-  // Precio de venta para mostrar en resumen (promedio ponderado)
-  const precioVentaResumen = (() => {
-    if (tipoSalida !== "venta" || desgloseFinal.length === 0) return null;
-    let sumP = 0, sumQ = 0;
+  // Porcentaje efectivo seleccionado
+  const porcentajeEfectivo =
+    tipoSalida !== "venta"
+      ? null
+      : modoMargen === "diez"
+      ? 10
+      : modoMargen === "custom"
+      ? (parseFloat(margenCustom) || 0)
+      : 0;
+
+  // Costo TOTAL del desglose: suma de (costo_unitario × cantidad) por proveedor
+  const costoTotalDesglose = (() => {
+    if (desgloseFinal.length === 0) return null;
+    let sumC = 0, hayAlgunCosto = false;
     for (const item of desgloseFinal) {
       const prov = proveedoresDisponibles.find((p) => p.proveedor === item.proveedor);
-      if (prov?.precio_venta != null) { sumP += prov.precio_venta * item.cantidad; sumQ += item.cantidad; }
+      if (prov?.costo_unitario != null) {
+        sumC += prov.costo_unitario * item.cantidad;
+        hayAlgunCosto = true;
+      }
     }
-    return sumQ > 0 ? Math.round((sumP / sumQ) * 100) / 100 : null;
+    return hayAlgunCosto ? sumC : null;
   })();
+
+  // Total a cobrar = costo total × (1 + margen%)
+  const totalVentaResumen =
+    tipoSalida === "venta" && costoTotalDesglose !== null && porcentajeEfectivo !== null
+      ? Math.round(costoTotalDesglose * (1 + porcentajeEfectivo / 100) * 100) / 100
+      : null;
 
   const proveedoresFiltrados = proveedoresDisponibles.filter((p) =>
     !proveedorFiltro.trim() ||
@@ -367,40 +383,28 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-8">
-      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-white/[0.06] shadow-2xl">
+  const salidaTitle = step === "search" ? "Registrar Salida" : step === "form" ? "Datos de la Salida" : "Confirmar Salida";
+  const salidaSubtitle = step === "search" ? "Paso 1 de 3 — Selecciona el material a retirar" : step === "form" ? "Paso 2 de 3 — Completa los datos de la solicitud" : "Paso 3 de 3 — Revisa y confirma antes de guardar";
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10">
-              <span className="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">
-                output
-              </span>
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                {step === "search" ? "Registrar Salida" : step === "form" ? "Datos de la Salida" : "Confirmar Salida"}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {step === "search" ? "Paso 1 de 3 — Selecciona el material a retirar" :
-                 step === "form"   ? "Paso 2 de 3 — Completa los datos de la solicitud" :
-                                    "Paso 3 de 3 — Revisa y confirma antes de guardar"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isPending}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/8 dark:hover:text-white transition-colors"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+  return (
+    <ModalBackdrop>
+      <ModalPanel size="xl">
+        <ModalAccentBar />
+        <ModalHeader
+          icon="output"
+          title={salidaTitle}
+          subtitle={salidaSubtitle}
+          onClose={handleClose}
+          disabled={isPending}
+        />
+        <StepProgress
+          steps={[
+            { key: "search" as const,  label: "Buscar" },
+            { key: "form" as const,    label: "Datos" },
+            { key: "summary" as const, label: "Confirmar" },
+          ]}
+          currentStep={step}
+        />
 
         {/* ── Step 1: Búsqueda de material ─────────────────────────────── */}
         {step === "search" && (
@@ -483,9 +487,9 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
               <p className="text-center text-sm text-slate-400 py-2">Escribe al menos un carácter para buscar.</p>
             )}
 
-            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={handleClose}>Cancelar</Button>
-            </div>
+            </ModalFooter>
           </div>
         )}
 
@@ -520,12 +524,7 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
             </div>
 
             {/* Error general */}
-            {errors.general && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-4 py-3 text-sm text-red-600 dark:text-red-400 flex items-start gap-2">
-                <span className="material-symbols-outlined text-[16px] mt-0.5 shrink-0">error</span>
-                {errors.general}
-              </div>
-            )}
+            {errors.general && <Alert variant="error">{errors.general}</Alert>}
 
             {/* ── Tipo de salida ─────────────────────────────────────────── */}
             <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
@@ -644,7 +643,6 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
                   {proveedoresFiltrados.map((p) => {
                     const qty        = cantPorProveedor[p.proveedor] ?? 0;
                     const sinStock   = p.cantidad_restante === 0;
-                    const precioVenta = tipoSalida === "venta" ? p.precio_venta : null;
                     // Cap: no se puede asignar más que las existencias reales menos lo ya asignado a otros
                     const otrosTotal = Object.entries(cantPorProveedor)
                       .filter(([k]) => k !== p.proveedor)
@@ -677,13 +675,10 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
                             }`}>
                               {maxEsteProveedor} {UNIDAD_ABREV[selected.unidad_medida]} disponibles
                             </span>
-                            {precioVenta !== null && (
-                              <span className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">
-                                · Precio venta: ${precioVenta.toFixed(2)}
+                            {p.costo_unitario !== null && (
+                              <span className="text-[11px] text-slate-400 font-medium">
+                                · Costo: ${p.costo_unitario.toFixed(2)}
                               </span>
-                            )}
-                            {tipoSalida === "venta" && precioVenta === null && (
-                              <span className="text-[11px] text-slate-400">· Sin precio registrado</span>
                             )}
                           </div>
                         </div>
@@ -793,12 +788,115 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
                       {totalDesglose}
                     </span>
                     <span className="text-xs text-slate-400">{UNIDAD_ABREV[selected.unidad_medida]}</span>
-                    {tipoSalida === "venta" && precioVentaResumen !== null && totalDesglose > 0 && (
-                      <span className="ml-1 rounded-md bg-sky-100 dark:bg-sky-900/30 px-2 py-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
-                        Total: ${(precioVentaResumen * totalDesglose).toFixed(2)}
-                      </span>
-                    )}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* ── Precio de venta — solo cuando es venta ─────────────────── */}
+            {tipoSalida === "venta" && (
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
+                <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06]">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[16px] text-slate-500">sell</span>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Precio de venta
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Elige si se cobra al costo de compra o con un porcentaje adicional.
+                  </p>
+                </div>
+                <div className="px-4 py-3 space-y-2">
+                  {/* Sin margen */}
+                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                    modoMargen === "sin_margen"
+                      ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20"
+                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <input type="radio" name="s-margen" value="sin_margen"
+                        checked={modoMargen === "sin_margen"}
+                        onChange={() => setModoMargen("sin_margen")}
+                        className="accent-cyan-500" />
+                      <div>
+                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Al costo (0%)</p>
+                        <p className="text-xs text-slate-400">Se cobra el mismo precio de compra, sin margen</p>
+                      </div>
+                    </div>
+                    {costoTotalDesglose !== null && (
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                          ${costoTotalDesglose.toFixed(2)}
+                        </p>
+                        <p className="text-[10px] text-slate-400">total</p>
+                      </div>
+                    )}
+                  </label>
+
+                  {/* +10% */}
+                  <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                    modoMargen === "diez"
+                      ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20"
+                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                  }`}>
+                    <div className="flex items-center gap-2.5">
+                      <input type="radio" name="s-margen" value="diez"
+                        checked={modoMargen === "diez"}
+                        onChange={() => setModoMargen("diez")}
+                        className="accent-emerald-500" />
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Con margen del 10%</p>
+                        <span className="rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+10%</span>
+                      </div>
+                    </div>
+                    {costoTotalDesglose !== null && (
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                          ${(costoTotalDesglose * 1.1).toFixed(2)}
+                        </p>
+                        <p className="text-[10px] text-slate-400">total</p>
+                      </div>
+                    )}
+                  </label>
+
+                  {/* Porcentaje personalizado */}
+                  <label className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                    modoMargen === "custom"
+                      ? "border-violet-400 bg-violet-50 dark:bg-violet-950/20"
+                      : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
+                  }`}>
+                    <input type="radio" name="s-margen" value="custom"
+                      checked={modoMargen === "custom"}
+                      onChange={() => setModoMargen("custom")}
+                      className="accent-violet-500 shrink-0" />
+                    <div className="flex items-center gap-2 flex-1 flex-wrap">
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Porcentaje personalizado</p>
+                      {modoMargen === "custom" && (
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={margenCustom}
+                            onChange={(e) => setMargenCustom(e.target.value)}
+                            placeholder="0"
+                            className="w-20 text-right"
+                            onClick={(e) => e.preventDefault()}
+                          />
+                          <span className="text-sm text-slate-500">%</span>
+                          {costoTotalDesglose !== null && margenCustom && (
+                            <div className="text-right shrink-0 ml-1">
+                              <p className="text-sm font-bold text-violet-700 dark:text-violet-400">
+                                ${(costoTotalDesglose * (1 + (parseFloat(margenCustom) || 0) / 100)).toFixed(2)}
+                              </p>
+                              <p className="text-[10px] text-slate-400">total</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </label>
                 </div>
               </div>
             )}
@@ -815,18 +913,18 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
             {tipoSalida === "uso_comunitario" && (
               <div>
                 <Label htmlFor="s-motivo">Motivo de salida</Label>
-                <select
+                <Select
                   id="s-motivo"
                   value={form.motivo}
                   onChange={(e) => set("motivo", e.target.value)}
-                  className={`${selectCls} mt-1`}
+                  className="mt-1"
+                  error={errors.motivo}
                 >
                   <option value="">Selecciona un motivo...</option>
                   {MOTIVOS_SALIDA.filter((m) => m !== "venta_directa").map((m) => (
                     <option key={m} value={m}>{MOTIVO_LABELS[m]}</option>
                   ))}
-                </select>
-                {errors.motivo && <p className="mt-1 text-xs text-red-500">{errors.motivo}</p>}
+                </Select>
               </div>
             )}
 
@@ -867,20 +965,19 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
             />
 
             <div>
-              <textarea
+              <Textarea
                 id="s-obs"
                 value={form.observaciones}
                 onChange={(e) => set("observaciones", e.target.value)}
                 placeholder="Información adicional relevante para el registro..."
                 rows={2}
-                className={textareaCls}
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={() => setStep("search")}>← Atrás</Button>
               <Button type="submit">Ver resumen →</Button>
-            </div>
+            </ModalFooter>
           </form>
         )}
 
@@ -908,7 +1005,7 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
             )}
 
             {/* Bloque de resumen */}
-            <div className="rounded-xl border border-slate-200 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+            <div className="rounded-xl border border-slate-100 dark:border-white/[0.06] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
 
               {/* Material */}
               <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.02]">
@@ -939,8 +1036,8 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
                             <span className="text-sm text-slate-700 dark:text-slate-300">{item.proveedor}</span>
                           </div>
                           <div className="flex items-center gap-3">
-                            {tipoSalida === "venta" && prov?.precio_venta != null && (
-                              <span className="text-xs text-slate-400">${prov.precio_venta.toFixed(2)}/u</span>
+                            {tipoSalida === "venta" && prov?.costo_unitario != null && (
+                              <span className="text-xs text-slate-400">costo ${prov.costo_unitario.toFixed(2)}/u</span>
                             )}
                             <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                               {item.cantidad} {UNIDAD_ABREV[selected.unidad_medida]}
@@ -950,13 +1047,33 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
                       );
                     })}
                   </div>
-                  {/* Subtotal venta */}
-                  {tipoSalida === "venta" && precioVentaResumen !== null && (
-                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between">
-                      <span className="text-xs text-slate-400">Total venta</span>
-                      <span className="text-sm font-bold text-sky-700 dark:text-sky-400">
-                        ${(precioVentaResumen * cantidadEfectiva).toFixed(2)}
-                      </span>
+                  {/* Precio de venta aplicado */}
+                  {tipoSalida === "venta" && (
+                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-400">Costo total (compra)</span>
+                        <span className="text-sm text-slate-600 dark:text-slate-300">
+                          {costoTotalDesglose !== null ? `$${costoTotalDesglose.toFixed(2)}` : "—"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs text-slate-400">Margen aplicado</span>
+                        <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                          porcentajeEfectivo === 0
+                            ? "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                            : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                        }`}>
+                          +{porcentajeEfectivo ?? 0}%
+                        </span>
+                      </div>
+                      {totalVentaResumen !== null && (
+                        <div className="flex items-center justify-between pt-1 border-t border-dashed border-slate-200 dark:border-white/10">
+                          <span className="text-sm font-semibold text-slate-600 dark:text-slate-300">Total a cobrar</span>
+                          <span className="text-base font-bold text-sky-700 dark:text-sky-400">
+                            ${totalVentaResumen.toFixed(2)}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1033,17 +1150,17 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={() => setStep("form")} disabled={isPending}>
                 ← Editar
               </Button>
               <Button onClick={handleConfirm} isLoading={isPending}>
                 Confirmar salida
               </Button>
-            </div>
+            </ModalFooter>
           </div>
         )}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

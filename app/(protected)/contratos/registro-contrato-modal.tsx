@@ -12,6 +12,9 @@ import {
   type SocioBusqueda,
   type ContratoResult,
 } from "./actions";
+import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader } from "@/components/ui/modal";
+import { SectionDivider } from "@/components/ui/section-divider";
+import { Alert } from "@/components/ui/alert";
 
 interface RegistroContratoModalProps {
   open: boolean;
@@ -20,67 +23,7 @@ interface RegistroContratoModalProps {
   onSuccess: () => void;
 }
 
-// ── SVG Icons ──
-
-function IconContrato() {
-  return (
-    <svg className="h-4 w-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-    </svg>
-  );
-}
-
-function IconUbicacion() {
-  return (
-    <svg className="h-4 w-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
-    </svg>
-  );
-}
-
-function IconMedidor() {
-  return (
-    <svg className="h-4 w-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-  );
-}
-
-function IconSocio() {
-  return (
-    <svg className="h-4 w-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-    </svg>
-  );
-}
-
-function IconFirma() {
-  return (
-    <svg className="h-4 w-4 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" />
-    </svg>
-  );
-}
-
-function IconPdf() {
-  return (
-    <svg className="h-4 w-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-    </svg>
-  );
-}
-
 // ── Helpers ──
-
-function SectionHeader({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-      {icon}
-      {children}
-    </h3>
-  );
-}
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
@@ -285,51 +228,28 @@ export default function RegistroContratoModal({
     clientErrors[field] || result?.fieldErrors?.[field]?.[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-8">
-      <div className="w-full max-w-3xl rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-white/[0.06] shadow-2xl">
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10">
-              <svg className="h-4 w-4 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Nuevo Contrato
-              </h2>
-              <p className="text-xs text-slate-400">
-                N° <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">{numeroContrato}</span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/8 dark:hover:text-white transition-colors"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+    <ModalBackdrop>
+      <ModalPanel size="2xl">
+        <ModalAccentBar />
+        <ModalHeader
+          icon="description"
+          title="Nuevo Contrato"
+          subtitle={`N° ${numeroContrato}`}
+          onClose={onClose}
+          disabled={isPending}
+        />
 
         {/* Error message */}
         {result?.error && (
-          <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-800/40 bg-red-50 dark:bg-red-900/20 p-3">
-            <svg className="mt-0.5 h-4 w-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p className="text-sm text-red-700 dark:text-red-300">{result.error}</p>
+          <div className="mx-6 mt-4">
+            <Alert variant="error">{result.error}</Alert>
           </div>
         )}
 
-        <form ref={formRef} onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
+        <form ref={formRef} onSubmit={handleSubmit} className="px-6 pt-5 pb-0 space-y-6">
           {/* Section 1: Datos del Contrato */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconContrato />}>Datos del contrato</SectionHeader>
+            <SectionDivider icon="description" label="Datos del contrato" />
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Número de contrato
@@ -362,7 +282,7 @@ export default function RegistroContratoModal({
 
           {/* Section 2: Ubicación */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconUbicacion />}>Ubicación en mapa</SectionHeader>
+            <SectionDivider icon="location_on" label="Ubicación en mapa" />
             <LocationMap
               onLocationSelect={handleLocationSelect}
               externalPosition={mapPosition}
@@ -382,7 +302,7 @@ export default function RegistroContratoModal({
 
           {/* Section 3: Medidor */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconMedidor />}>Vinculación de medidor</SectionHeader>
+            <SectionDivider icon="speed" label="Vinculación de medidor" />
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -426,7 +346,7 @@ export default function RegistroContratoModal({
 
           {/* Section 4: Socio */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconSocio />}>Vinculación de socio</SectionHeader>
+            <SectionDivider icon="person" label="Vinculación de socio" />
 
             {selectedSocio ? (
               <div className="flex items-center justify-between rounded-xl border border-blue-200 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/20 p-3">
@@ -504,13 +424,13 @@ export default function RegistroContratoModal({
 
           {/* Section 5: Firma Digital */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconFirma />}>Firma digital</SectionHeader>
+            <SectionDivider icon="draw" label="Firma digital" />
             <FirmaDigital onFirmaChange={setFirmaBase64} />
           </section>
 
           {/* Section 6: PDF */}
           <section className="space-y-4">
-            <SectionHeader icon={<IconPdf />}>Contrato PDF</SectionHeader>
+            <SectionDivider icon="picture_as_pdf" label="Contrato PDF" />
             <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] p-4 text-center">
               <svg className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
@@ -522,7 +442,7 @@ export default function RegistroContratoModal({
           </section>
 
           {/* Submit */}
-          <div className="flex gap-3 border-t border-slate-100 dark:border-white/[0.06] pt-4">
+          <div className="flex items-center gap-3 -mx-6 mt-6 rounded-b-2xl border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/70 dark:bg-white/[0.02] px-6 py-4">
             <Button
               type="button"
               variant="outline"
@@ -536,7 +456,7 @@ export default function RegistroContratoModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

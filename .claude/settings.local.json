@@ -25,7 +25,11 @@
       "Bash(cd \"D:/Proyectos personales/hydra1.0\" && npx supabase --version 2>&1)",
       "Bash(psql:*)",
       "Bash(powershell:*)",
-      "Bash(cat:*)"
+      "Bash(cat:*)",
+      "Bash(find \"D:/Proyectos personales/hydra1.0/db/schema\" -type f -name \"*.ts\" | xargs grep -l \"citizen\\\\|socio\\\\|contrato\\\\|perfil\" 2>/dev/null)",
+      "Bash(wc:*)",
+      "Bash(supabase:*)",
+      "Bash(PGPASSWORD=Ontheroad27 psql:*)"
     ]
   },
   "enableAllProjectMcpServers": true,

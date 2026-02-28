@@ -82,7 +82,7 @@ export async function obtenerProveedoresPrevios(material_id: string): Promise<Pr
   const [{ data: entradas }, { data: material }] = await Promise.all([
     supabase
       .from("entradas_material")
-      .select("proveedor, costo_unitario, precio_venta, cantidad, cantidad_restante, created_at")
+      .select("proveedor, costo_unitario, cantidad, cantidad_restante, created_at")
       .eq("material_id", material_id)
       .not("proveedor", "is", null)
       .order("created_at", { ascending: false }),
@@ -101,7 +101,6 @@ export async function obtenerProveedoresPrevios(material_id: string): Promise<Pr
     mapa.set(material.proveedor, {
       proveedor:         material.proveedor,
       costo_unitario:    null,
-      precio_venta:      null,
       cantidad_total:    0,
       cantidad_restante: 0,
       ultima_entrada:    "",
@@ -115,7 +114,6 @@ export async function obtenerProveedoresPrevios(material_id: string): Promise<Pr
       mapa.set(row.proveedor, {
         proveedor:         row.proveedor,
         costo_unitario:    row.costo_unitario,
-        precio_venta:      row.precio_venta,
         cantidad_total:    row.cantidad,
         cantidad_restante: row.cantidad_restante ?? row.cantidad,
         ultima_entrada:    row.created_at,
@@ -125,7 +123,6 @@ export async function obtenerProveedoresPrevios(material_id: string): Promise<Pr
       // Si era solo del material (sin entradas), poblar con datos reales
       if (e.ultima_entrada === "") {
         e.costo_unitario = row.costo_unitario;
-        e.precio_venta   = row.precio_venta;
         e.ultima_entrada = row.created_at;
       }
       e.cantidad_total    += row.cantidad;
@@ -141,7 +138,7 @@ export async function obtenerProveedoresMaterial(material_id: string): Promise<P
 
   const { data } = await supabase
     .from("entradas_material")
-    .select("proveedor, costo_unitario, precio_venta, cantidad, cantidad_restante, created_at")
+    .select("proveedor, costo_unitario, cantidad, cantidad_restante, created_at")
     .eq("material_id", material_id)
     .not("proveedor", "is", null)
     .order("created_at", { ascending: false });
@@ -156,7 +153,6 @@ export async function obtenerProveedoresMaterial(material_id: string): Promise<P
       mapa.set(row.proveedor, {
         proveedor:          row.proveedor,
         costo_unitario:     row.costo_unitario,
-        precio_venta:       row.precio_venta,
         cantidad_total:     row.cantidad,
         cantidad_restante:  row.cantidad_restante ?? row.cantidad,
         ultima_entrada:     row.created_at,
@@ -244,7 +240,6 @@ export async function registrarMaterial(
       proveedor:          parsed.data.proveedor?.trim() || null,
       costo_unitario:     parsed.data.costo_unitario ?? null,
       costo_total:        costoTotal,
-      precio_venta:       parsed.data.precio_venta ?? null,
       existencias_antes:  0,
       existencias_despues: parsed.data.existencias,
     });
@@ -263,6 +258,7 @@ export async function registrarSalida(payload: {
   tipo_salida: string;
   proveedor_origen?: string | null;
   precio_venta_aplicado?: number | null;
+  porcentaje_margen?: number | null;
   detalle_por_proveedor?: { proveedor: string; cantidad: number }[];
 }): Promise<ActionResult> {
   const parsed = salidaSchema.safeParse(payload);
@@ -327,6 +323,7 @@ export async function registrarSalida(payload: {
     tipo_salida:             parsed.data.tipo_salida,
     proveedor_origen:        parsed.data.proveedor_origen ?? null,
     precio_venta_aplicado:   parsed.data.precio_venta_aplicado ?? null,
+    porcentaje_margen:       parsed.data.porcentaje_margen ?? null,
     detalle_por_proveedor:   parsed.data.detalle_por_proveedor?.length
                                ? parsed.data.detalle_por_proveedor
                                : null,
@@ -410,7 +407,6 @@ export async function registrarEntrada(payload: {
   cantidad: number;
   proveedor?: string;
   costo_unitario?: number | null;
-  precio_venta?: number | null;
   observaciones?: string;
 }): Promise<ActionResult> {
   const parsed = entradaSchema.safeParse(payload);
@@ -462,7 +458,6 @@ export async function registrarEntrada(payload: {
     proveedor:          parsed.data.proveedor?.trim() || null,
     costo_unitario:     parsed.data.costo_unitario ?? null,
     costo_total,
-    precio_venta:       parsed.data.precio_venta ?? null,
     observaciones:      parsed.data.observaciones || null,
     existencias_antes,
     existencias_despues,

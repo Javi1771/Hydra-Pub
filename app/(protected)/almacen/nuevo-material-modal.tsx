@@ -1,7 +1,6 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +15,12 @@ import {
   ESTADO_STOCK_COLORS,
   getEstadoStock,
 } from "@/types/almacen";
+import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } from "@/components/ui/modal";
+import { StepProgress } from "@/components/ui/step-progress";
+import { SectionDivider } from "@/components/ui/section-divider";
+import { Alert } from "@/components/ui/alert";
+import { Select } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -53,20 +58,6 @@ interface Props {
   onSuccess: () => void;
 }
 
-// ─── Estilos compartidos ──────────────────────────────────────────────────────
-
-const selectCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
-  "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
-  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
-  "transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
-
-const textareaCls =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 " +
-  "focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/30 " +
-  "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200 " +
-  "transition-colors resize-none disabled:opacity-50";
-
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) {
@@ -74,12 +65,6 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
   const [form, setForm]              = useState<FormState>(EMPTY_FORM);
   const [errors, setErrors]          = useState<Partial<FormState & { general: string }>>({});
   const [isPending, startTransition] = useTransition();
-  const [opcionPrecio, setOpcionPrecio] = useState<"costo" | "margen_10">("costo");
-
-  // Resetear opción de precio si se borra el costo
-  useEffect(() => {
-    if (!form.costo_unitario.trim()) setOpcionPrecio("costo");
-  }, [form.costo_unitario]);
 
   if (!open) return null;
 
@@ -95,7 +80,6 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
     setStep("form");
     setForm(EMPTY_FORM);
     setErrors({});
-    setOpcionPrecio("costo");
     onClose();
   }
 
@@ -131,12 +115,6 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
 
   function handleConfirm() {
     const costoNum = form.costo_unitario.trim() ? parseFloat(form.costo_unitario) : null;
-    const precioVenta =
-      costoNum !== null
-        ? opcionPrecio === "margen_10"
-          ? Math.round(costoNum * 1.1 * 100) / 100
-          : costoNum
-        : null;
 
     startTransition(async () => {
       const result = await registrarMaterial({
@@ -151,7 +129,6 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
         stock_minimo:   parseInt(form.stock_minimo, 10),
         stock_maximo:   parseInt(form.stock_maximo, 10),
         costo_unitario: costoNum,
-        precio_venta:   precioVenta,
       });
 
       if (result.success) {
@@ -179,48 +156,33 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 backdrop-blur-sm px-4 py-8">
-      <div className="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#131c2e] border border-slate-200 dark:border-white/[0.06] shadow-2xl">
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--color-primary)]/10">
-              <span className="material-symbols-outlined text-[18px] text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]">
-                inventory_2
-              </span>
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                {step === "form" ? "Registrar Material" : "Confirmar Material"}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {step === "form" ? "Paso 1 de 2 — Datos del material" : "Paso 2 de 2 — Revisa antes de guardar"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={isPending}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/8 dark:hover:text-white transition-colors"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+    <ModalBackdrop>
+      <ModalPanel size="xl">
+        <ModalAccentBar />
+        <ModalHeader
+          icon="inventory_2"
+          title={step === "form" ? "Registrar Material" : "Confirmar Material"}
+          subtitle={step === "form" ? "Paso 1 de 2 — Datos del material" : "Paso 2 de 2 — Revisa antes de guardar"}
+          onClose={handleClose}
+          disabled={isPending}
+        />
+        <StepProgress
+          steps={[
+            { key: "form" as const,    label: "Datos" },
+            { key: "summary" as const, label: "Confirmar" },
+          ]}
+          currentStep={step}
+        />
 
         {/* ── Step 1: Form ─────────────────────────────────────────────── */}
         {step === "form" && (
           <form onSubmit={handleVerResumen} className="px-6 py-5 space-y-4">
 
             {/* Error general */}
-            {errors.general && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/40 px-4 py-3 text-sm text-red-600 dark:text-red-400">
-                {errors.general}
-              </div>
-            )}
+            {errors.general && <Alert variant="error">{errors.general}</Alert>}
+
+            {/* ── Identificación ── */}
+            <SectionDivider icon="qr_code_scanner" label="Identificación" />
 
             {/* Código + escaneo */}
             <div>
@@ -243,17 +205,17 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
             {/* Categoría */}
             <div>
               <Label htmlFor="nm-categoria">Categoría</Label>
-              <select
+              <Select
                 id="nm-categoria"
                 value={form.categoria}
                 onChange={(e) => set("categoria", e.target.value)}
-                className={`${selectCls} mt-1`}
+                className="mt-1"
               >
                 <option value="">Selecciona una categoría...</option>
                 {CATEGORIAS_MATERIAL.map((c) => (
                   <option key={c} value={c}>{CATEGORIA_LABELS[c]}</option>
                 ))}
-              </select>
+              </Select>
               {errors.categoria && <p className="mt-1 text-xs text-red-500">{errors.categoria}</p>}
             </div>
 
@@ -273,31 +235,34 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
             {/* Descripción */}
             <div>
               <Label htmlFor="nm-desc">Descripción <span className="text-slate-400 font-normal">(opcional)</span></Label>
-              <textarea
+              <Textarea
                 id="nm-desc"
                 value={form.descripcion}
                 onChange={(e) => set("descripcion", e.target.value)}
                 placeholder="Detalles adicionales del material..."
                 rows={2}
-                className={`${textareaCls} mt-1`}
+                className="mt-1"
               />
             </div>
+
+            {/* ── Detalles del producto ── */}
+            <SectionDivider icon="tune" label="Detalles del producto" />
 
             {/* Unidad de medida + Ubicación */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="nm-unidad">Unidad de medida</Label>
-                <select
+                <Select
                   id="nm-unidad"
                   value={form.unidad_medida}
                   onChange={(e) => set("unidad_medida", e.target.value)}
-                  className={`${selectCls} mt-1`}
+                  className="mt-1"
                 >
                   <option value="">Selecciona...</option>
                   {UNIDADES_MEDIDA.map((u) => (
                     <option key={u} value={u}>{UNIDAD_LABELS[u]}</option>
                   ))}
-                </select>
+                </Select>
                 {errors.unidad_medida && <p className="mt-1 text-xs text-red-500">{errors.unidad_medida}</p>}
               </div>
               <div>
@@ -325,11 +290,8 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
             </div>
 
             {/* Existencias / Stock mín / Stock máx */}
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Control de inventario
-              </p>
-              <div className="grid grid-cols-3 gap-3">
+            <SectionDivider icon="inventory" label="Control de inventario" />
+            <div className="grid grid-cols-3 gap-3">
                 <div>
                   <Label htmlFor="nm-existencias">Existencias</Label>
                   <Input
@@ -369,20 +331,17 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
                   />
                   {errors.stock_maximo && <p className="mt-1 text-xs text-red-500">{errors.stock_maximo}</p>}
                 </div>
-              </div>
             </div>
 
             {/* ── Precio — solo cuando hay existencias iniciales ─────────── */}
             {ex > 0 && (
-              <div className="space-y-3">
+              <>
+                <SectionDivider icon="payments" label="Precio del lote inicial" />
+                <p className="text-xs text-slate-400">
+                  Al registrar existencias iniciales se crea un lote de inventario. Define su costo para
+                  habilitar el control de salidas por precio.
+                </p>
                 <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Precio del lote inicial
-                  </p>
-                  <p className="mb-3 text-xs text-slate-400">
-                    Al registrar existencias iniciales se crea un lote de inventario. Define su costo para
-                    habilitar el control de salidas por precio.
-                  </p>
                   <Label htmlFor="nm-costo">
                     Costo unitario (MXN) <span className="text-slate-400 font-normal">(opcional)</span>
                   </Label>
@@ -403,75 +362,17 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
                     <p className="mt-1 text-xs text-red-500">{errors.costo_unitario}</p>
                   )}
                 </div>
-
-                {/* Toggle precio de venta — solo si hay costo */}
-                {costoNum !== null && (
-                  <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden">
-                    <div className="px-4 py-2.5 bg-slate-50 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/[0.06]">
-                      <div className="flex items-center gap-2">
-                        <span className="material-symbols-outlined text-[15px] text-slate-500">sell</span>
-                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Precio de venta
-                        </p>
-                      </div>
-                    </div>
-                    <div className="px-4 py-3 space-y-2">
-                      <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
-                        opcionPrecio === "costo"
-                          ? "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/20"
-                          : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                      }`}>
-                        <div className="flex items-center gap-2.5">
-                          <input type="radio" name="nm-opcion-precio" value="costo"
-                            checked={opcionPrecio === "costo"}
-                            onChange={() => setOpcionPrecio("costo")}
-                            className="accent-cyan-500" />
-                          <div>
-                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Al costo de compra</p>
-                            <p className="text-xs text-slate-400">Sin margen de ganancia</p>
-                          </div>
-                        </div>
-                        <span className="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                          ${costoNum.toFixed(2)}
-                        </span>
-                      </label>
-                      <label className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
-                        opcionPrecio === "margen_10"
-                          ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20"
-                          : "border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/[0.03]"
-                      }`}>
-                        <div className="flex items-center gap-2.5">
-                          <input type="radio" name="nm-opcion-precio" value="margen_10"
-                            checked={opcionPrecio === "margen_10"}
-                            onChange={() => setOpcionPrecio("margen_10")}
-                            className="accent-emerald-500" />
-                          <div>
-                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                              Con margen del 10%
-                              <span className="ml-2 rounded-md bg-emerald-100 dark:bg-emerald-900/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+10%</span>
-                            </p>
-                            <p className="text-xs text-slate-400">Precio de venta sugerido</p>
-                          </div>
-                        </div>
-                        <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 shrink-0">
-                          ${(costoNum * 1.1).toFixed(2)}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </div>
+              </>
             )}
 
-            {/* Acciones */}
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={handleClose}>
                 Cancelar
               </Button>
               <Button type="submit">
                 Ver resumen →
               </Button>
-            </div>
+            </ModalFooter>
           </form>
         )}
 
@@ -559,25 +460,14 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
               {ex > 0 && costoNum !== null && (
                 <div className="px-4 py-3">
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">Precio del lote inicial</p>
-                  <div className="grid grid-cols-3 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1">
                     <div>
                       <p className="text-xs text-slate-400">Costo unitario</p>
                       <p className="text-sm font-medium text-slate-800 dark:text-slate-200">${costoNum.toFixed(2)}</p>
                     </div>
-                    <div>
-                      <p className="text-xs text-slate-400">Precio de venta</p>
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-sm font-semibold text-sky-700 dark:text-sky-400">
-                          ${(opcionPrecio === "margen_10" ? costoNum * 1.1 : costoNum).toFixed(2)}
-                        </p>
-                        {opcionPrecio === "margen_10" && (
-                          <span className="rounded bg-emerald-100 dark:bg-emerald-900/30 px-1 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">+10%</span>
-                        )}
-                      </div>
-                    </div>
                     {costoTotal !== null && (
                       <div>
-                        <p className="text-xs text-slate-400">Costo total</p>
+                        <p className="text-xs text-slate-400">Costo total del lote</p>
                         <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">${costoTotal.toFixed(2)}</p>
                       </div>
                     )}
@@ -586,18 +476,17 @@ export default function NuevoMaterialModal({ open, onClose, onSuccess }: Props) 
               )}
             </div>
 
-            {/* Acciones */}
-            <div className="flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+            <ModalFooter>
               <Button type="button" variant="outline" onClick={() => setStep("form")} disabled={isPending}>
                 ← Editar
               </Button>
               <Button onClick={handleConfirm} isLoading={isPending}>
                 Confirmar y guardar
               </Button>
-            </div>
+            </ModalFooter>
           </div>
         )}
-      </div>
-    </div>
+      </ModalPanel>
+    </ModalBackdrop>
   );
 }

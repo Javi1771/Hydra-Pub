@@ -129,7 +129,7 @@ export default function KardexTab({ entradas, salidas, materiales, loading }: Pr
       if (hasta && ts > hasta) return false;
       return true;
     });
-  }, [movimientos, filtros, estadoMaterial]);
+  }, [movimientos, filtros]);
 
   const totalPages = Math.max(1, Math.ceil(filtrados.length / PAGE_SIZE));
   const paginados = filtrados.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
