@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, numeric, boolean, varchar } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, numeric, boolean, varchar, integer, date } from 'drizzle-orm/pg-core';
 
 export const conceptosCargo = pgTable('conceptos_cargo', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -7,6 +7,8 @@ export const conceptosCargo = pgTable('conceptos_cargo', {
   tipo: text('tipo').notNull(),
   precio: numeric('precio', { precision: 10, scale: 2 }).notNull().default('0'),
   activo: boolean('activo').notNull().default(true),
+  duracionMeses: integer('duracion_meses'),
+  fechaInicioCobro: date('fecha_inicio_cobro'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Pagination } from "./pagination";
 import {
   CATEGORIA_LABELS,
@@ -253,24 +254,22 @@ export default function KardexTab({ entradas, salidas, materiales, loading }: Pr
 
         {/* ── Fila 2: Fechas + Limpiar + stats ── */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-          <label className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            Desde:
-            <input
-              type="date"
+          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+            <span className="shrink-0">Desde:</span>
+            <DatePicker
               value={filtros.fechaDesde}
-              onChange={(e) => setFiltro("fechaDesde", e.target.value)}
-              className={`${selectClass} w-40`}
+              onChange={(iso) => setFiltro("fechaDesde", iso)}
+              className="w-44"
             />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            Hasta:
-            <input
-              type="date"
+          </div>
+          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+            <span className="shrink-0">Hasta:</span>
+            <DatePicker
               value={filtros.fechaHasta}
-              onChange={(e) => setFiltro("fechaHasta", e.target.value)}
-              className={`${selectClass} w-40`}
+              onChange={(iso) => setFiltro("fechaHasta", iso)}
+              className="w-44"
             />
-          </label>
+          </div>
 
           {hayFiltros && (
             <button

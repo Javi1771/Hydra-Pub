@@ -11,6 +11,7 @@ import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } f
 import { SectionDivider } from "@/components/ui/section-divider";
 import { Alert } from "@/components/ui/alert";
 import { Select } from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const CUSTOM = "__personalizado__";
 
@@ -33,12 +34,18 @@ export default function NuevoConceptoModal({
   const [tipoCustom, setTipoCustom] = useState("");
 
   const tipoFinal = tipoSelect === CUSTOM ? tipoCustom.trim() : tipoSelect;
+  const esCooperacion = tipoFinal === "cooperacion";
 
   if (!open) return null;
 
   function resetTipo() {
     setTipoSelect("");
     setTipoCustom("");
+  }
+
+  function handleTipoChange(value: string) {
+    setTipoSelect(value);
+    if (value !== CUSTOM) setTipoCustom("");
   }
 
   function handleClose() {
@@ -147,10 +154,7 @@ export default function NuevoConceptoModal({
             <Select
               id="nc-tipo"
               value={tipoSelect}
-              onChange={(e) => {
-                setTipoSelect(e.target.value);
-                if (e.target.value !== CUSTOM) setTipoCustom("");
-              }}
+              onChange={(e) => handleTipoChange(e.target.value)}
               disabled={isPending}
               className="mt-1"
             >
@@ -181,6 +185,56 @@ export default function NuevoConceptoModal({
               <p className="mt-1 text-xs text-red-500">{fieldErrors.tipo[0]}</p>
             )}
           </div>
+
+          {/* ── Sección: Cooperación (solo si tipo = cooperacion) ─────── */}
+          {esCooperacion && (
+            <>
+              <SectionDivider icon="handshake" label="Configuración de Cooperación" />
+
+              <Alert variant="info">
+                Al guardar, esta cooperación se asignará automáticamente a <strong>todos los contratos activos</strong>.
+                Las cuotas se incluirán en los recibos de agua mensuales (si el precio es menor a $1,000).
+              </Alert>
+
+              {/* Duración */}
+              <div>
+                <Label htmlFor="nc-duracion-meses">Duración (meses)</Label>
+                <Input
+                  id="nc-duracion-meses"
+                  name="duracion_meses"
+                  type="number"
+                  min="1"
+                  max="120"
+                  placeholder="Ej. 12"
+                  className="mt-1"
+                  disabled={isPending}
+                />
+                <p className="mt-1 text-xs text-slate-400">
+                  Número de meses durante los que se cobrará la cuota mensual.
+                </p>
+                {fieldErrors.duracion_meses && (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.duracion_meses[0]}</p>
+                )}
+              </div>
+
+              {/* Fecha de inicio */}
+              <div>
+                <Label htmlFor="nc-fecha-inicio">Fecha de inicio del cobro</Label>
+                <DatePicker
+                  id="nc-fecha-inicio"
+                  name="fecha_inicio_cobro"
+                  className="mt-1"
+                  disabled={isPending}
+                />
+                <p className="mt-1 text-xs text-slate-400">
+                  Primer mes en que la cuota aparecerá en los recibos de agua.
+                </p>
+                {fieldErrors.fecha_inicio_cobro && (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.fecha_inicio_cobro[0]}</p>
+                )}
+              </div>
+            </>
+          )}
 
           {/* ── Sección: Tarifa ─────────────────────────────────────────── */}
           <SectionDivider icon="payments" label="Tarifa" />

@@ -12,6 +12,7 @@ import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } f
 import { SectionDivider } from "@/components/ui/section-divider";
 import { Alert } from "@/components/ui/alert";
 import { Select } from "@/components/ui/select";
+import { DatePicker } from "@/components/ui/date-picker";
 
 const CUSTOM = "__personalizado__";
 
@@ -34,6 +35,7 @@ export default function EditarConceptoModal({
   const [tipoCustom, setTipoCustom] = useState("");
 
   const tipoFinal = tipoSelect === CUSTOM ? tipoCustom.trim() : tipoSelect;
+  const esCooperacion = tipoFinal === "cooperacion";
 
   useEffect(() => {
     if (concepto) {
@@ -187,6 +189,52 @@ export default function EditarConceptoModal({
               <p className="mt-1 text-xs text-red-500">{fieldErrors.tipo[0]}</p>
             )}
           </div>
+
+          {/* ── Sección: Cooperación (solo si tipo = cooperacion) ─────── */}
+          {esCooperacion && (
+            <>
+              <SectionDivider icon="handshake" label="Configuración de Cooperación" />
+
+              <Alert variant="warning">
+                Cambiar la duración o fecha de inicio <strong>no reasigna</strong> los socios existentes.
+                Solo afecta el registro del concepto.
+              </Alert>
+
+              {/* Duración */}
+              <div>
+                <Label htmlFor="ec-duracion-meses">Duración (meses)</Label>
+                <Input
+                  id="ec-duracion-meses"
+                  name="duracion_meses"
+                  type="number"
+                  min="1"
+                  max="120"
+                  defaultValue={concepto.duracion_meses ?? ""}
+                  placeholder="Ej. 12"
+                  className="mt-1"
+                  disabled={isPending}
+                />
+                {fieldErrors.duracion_meses && (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.duracion_meses[0]}</p>
+                )}
+              </div>
+
+              {/* Fecha de inicio */}
+              <div>
+                <Label htmlFor="ec-fecha-inicio">Fecha de inicio del cobro</Label>
+                <DatePicker
+                  id="ec-fecha-inicio"
+                  name="fecha_inicio_cobro"
+                  defaultValue={concepto.fecha_inicio_cobro ?? ""}
+                  className="mt-1"
+                  disabled={isPending}
+                />
+                {fieldErrors.fecha_inicio_cobro && (
+                  <p className="mt-1 text-xs text-red-500">{fieldErrors.fecha_inicio_cobro[0]}</p>
+                )}
+              </div>
+            </>
+          )}
 
           {/* ── Sección: Tarifa ─────────────────────────────────────────── */}
           <SectionDivider icon="payments" label="Tarifa" />

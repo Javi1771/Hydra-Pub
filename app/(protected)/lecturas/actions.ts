@@ -196,6 +196,7 @@ export async function guardarLectura(
     .single();
 
   if (error) return { success: false, error: error.message };
+
   return { success: true, id: data.id };
 }
 
