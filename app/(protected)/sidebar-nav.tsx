@@ -31,6 +31,22 @@ const navItems = [
     icon: "speed",
   },
   {
+    label: "Recibos",
+    href: "/recibos",
+    icon: "receipt_long",
+  },
+  {
+    label: "Corte de Caja",
+    href: "/caja",
+    icon: "point_of_sale",
+  },
+  {
+    label: "Cooperaciones",
+    href: "/cooperaciones-mayores",
+    icon: "handshake",
+    isNew: true,
+  },
+  {
     label: "Almacén",
     href: "/almacen",
     icon: "inventory_2",
@@ -57,7 +73,7 @@ export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {
             key={item.href}
             href={item.href}
             title={collapsed ? item.label : undefined}
-            className={`group flex items-center py-3 rounded-lg transition-all duration-300 border-solid border-y-0 border-r-[3px] border-r-transparent
+            className={`group flex items-center py-2.5 rounded-lg transition-all duration-300 border-solid border-y-0 border-r-[3px] border-r-transparent
               ${collapsed ? 'justify-center px-2' : 'gap-3 px-4'}
               ${isActive
                 ? "nav-item-active text-slate-900 dark:text-white"

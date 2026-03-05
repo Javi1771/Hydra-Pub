@@ -6,6 +6,7 @@ import { usuariosHydra } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { LoginSuccessToast } from "./login-success-toast";
 import { HeaderDate } from "./header-date";
+import GenerarRecibosWidget from "./generar-recibos-widget";
 
 export const metadata = {
   title: "Dashboard | Hydra",
@@ -140,6 +141,21 @@ export default async function DashboardPage() {
               <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Tiempo de sesión</p>
               <h3 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">4m 32s</h3>
             </div>
+          </div>
+        </div>
+
+        {/* Acciones rápidas */}
+        <div className="glass-panel rounded-2xl p-6">
+          <div className="mb-4">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+              Acciones rápidas
+            </h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Operaciones frecuentes del ciclo de cobro mensual
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <GenerarRecibosWidget />
           </div>
         </div>
 

@@ -25,7 +25,7 @@ export async function obtenerConceptos(): Promise<ConceptoCargo[]> {
 
   const { data, error } = await supabase
     .from("conceptos_cargo")
-    .select("id, clave, descripcion, tipo, precio, activo, created_at, updated_at")
+    .select("id, clave, descripcion, tipo, precio, activo, duracion_meses, fecha_inicio_cobro, created_at, updated_at")
     .order("created_at", { ascending: false });
 
   if (error || !data) return [];
@@ -62,10 +62,12 @@ export async function crearConcepto(
   formData: FormData
 ): Promise<ConceptoResult> {
   const raw = {
-    clave: (formData.get("clave") as string | null)?.toUpperCase() ?? "",
-    descripcion: formData.get("descripcion") as string,
-    tipo: formData.get("tipo") as string,
-    precio: formData.get("precio") as string,
+    clave:              (formData.get("clave") as string | null)?.toUpperCase() ?? "",
+    descripcion:        formData.get("descripcion") as string,
+    tipo:               formData.get("tipo") as string,
+    precio:             formData.get("precio") as string,
+    duracion_meses:     formData.get("duracion_meses") as string | null,
+    fecha_inicio_cobro: formData.get("fecha_inicio_cobro") as string | null,
   };
 
   const parsed = conceptoCargoSchema.safeParse(raw);
@@ -86,12 +88,18 @@ export async function crearConcepto(
 
   const supabase = await createClient();
 
-  const { error } = await supabase.from("conceptos_cargo").insert({
-    clave: parsed.data.clave,
-    descripcion: parsed.data.descripcion,
-    tipo: parsed.data.tipo,
-    precio: parsed.data.precio,
-  });
+  const { data: concepto, error } = await supabase
+    .from("conceptos_cargo")
+    .insert({
+      clave:              parsed.data.clave,
+      descripcion:        parsed.data.descripcion,
+      tipo:               parsed.data.tipo,
+      precio:             parsed.data.precio,
+      duracion_meses:     parsed.data.duracion_meses ?? null,
+      fecha_inicio_cobro: parsed.data.fecha_inicio_cobro ?? null,
+    })
+    .select("id, clave, descripcion, precio, duracion_meses, fecha_inicio_cobro, tipo")
+    .single();
 
   if (error) {
     if (error.message.includes("unique") || error.message.includes("duplicate")) {
@@ -104,7 +112,93 @@ export async function crearConcepto(
     return { success: false, error: `Error al crear concepto: ${error.message}` };
   }
 
+  // Si es cooperación, asignar automáticamente a todos los contratos activos
+  if (parsed.data.tipo === "cooperacion" && concepto) {
+    const assignError = await asignarCooperacionAContratos(supabase, concepto);
+    if (assignError) {
+      return { success: false, error: `Concepto creado, pero error al asignar socios: ${assignError}` };
+    }
+  }
+
   return { success: true };
+}
+
+async function asignarCooperacionAContratos(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  concepto: {
+    id:                 string;
+    clave:              string;
+    descripcion:        string;
+    precio:             string;
+    duracion_meses:     number | null;
+    fecha_inicio_cobro: string | null;
+  }
+): Promise<string | null> {
+  const { data: contratos, error: contratoError } = await supabase
+    .from("contratos")
+    .select("id")
+    .eq("estado", "activo");
+
+  if (contratoError) return contratoError.message;
+  if (!contratos?.length) return null;
+
+  const duracion    = concepto.duracion_meses ?? 1;
+  const precio      = Number(concepto.precio);
+  const cuota       = Math.round((precio / duracion) * 100) / 100;
+  const fechaInicio = concepto.fecha_inicio_cobro ?? new Date().toISOString().slice(0, 10);
+  const periodo     = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+    .toISOString()
+    .slice(0, 10);
+
+  const fechaFin = new Date(fechaInicio);
+  fechaFin.setMonth(fechaFin.getMonth() + duracion);
+  const fechaFinStr = fechaFin.toISOString().slice(0, 10);
+
+  const rows = contratos.map((c: { id: string }) => ({
+    concepto_id:   concepto.id,
+    contrato_id:   c.id,
+    monto_total:   precio,
+    cuota_mensual: cuota,
+    fecha_inicio:  fechaInicio,
+    fecha_fin:     fechaFinStr,
+    estado:        "pendiente",
+  }));
+
+  const { error } = await supabase.from("cooperacion_socios").insert(rows);
+  if (error) return error.message;
+
+  // Para cooperaciones grandes (precio >= 1000): crear recibo pendiente por contrato
+  // para que aparezca en Caja y pueda cobrarse directamente.
+  if (precio >= 1000) {
+    for (const c of contratos) {
+      const { data: recibo, error: reciboErr } = await supabase
+        .from("recibos")
+        .insert({
+          contrato_id: c.id,
+          periodo,
+          tipo:        "cooperacion",
+          total:       precio,
+          estado:      "pendiente",
+        })
+        .select("id")
+        .single();
+
+      if (reciboErr || !recibo) continue;
+
+      await supabase.from("detalle_recibo").insert({
+        recibo_id:                recibo.id,
+        concepto_id:              concepto.id,
+        concepto_clave:           concepto.clave,        // congelado — HYD-19
+        concepto_descripcion:     concepto.descripcion,  // congelado
+        tipo_concepto:            "cooperacion",
+        precio_unitario_aplicado: precio,
+        cantidad:                 1,
+        subtotal:                 precio,
+      });
+    }
+  }
+
+  return null;
 }
 
 export async function editarConcepto(
@@ -112,10 +206,12 @@ export async function editarConcepto(
   formData: FormData
 ): Promise<ConceptoResult> {
   const raw = {
-    clave: (formData.get("clave") as string | null)?.toUpperCase() ?? "",
-    descripcion: formData.get("descripcion") as string,
-    tipo: formData.get("tipo") as string,
-    precio: formData.get("precio") as string,
+    clave:              (formData.get("clave") as string | null)?.toUpperCase() ?? "",
+    descripcion:        formData.get("descripcion") as string,
+    tipo:               formData.get("tipo") as string,
+    precio:             formData.get("precio") as string,
+    duracion_meses:     formData.get("duracion_meses") as string | null,
+    fecha_inicio_cobro: formData.get("fecha_inicio_cobro") as string | null,
   };
 
   const parsed = conceptoCargoSchema.safeParse(raw);
@@ -139,10 +235,12 @@ export async function editarConcepto(
   const { error } = await supabase
     .from("conceptos_cargo")
     .update({
-      clave: parsed.data.clave,
-      descripcion: parsed.data.descripcion,
-      tipo: parsed.data.tipo,
-      precio: parsed.data.precio,
+      clave:              parsed.data.clave,
+      descripcion:        parsed.data.descripcion,
+      tipo:               parsed.data.tipo,
+      precio:             parsed.data.precio,
+      duracion_meses:     parsed.data.duracion_meses ?? null,
+      fecha_inicio_cobro: parsed.data.fecha_inicio_cobro ?? null,
     })
     .eq("id", id);
 

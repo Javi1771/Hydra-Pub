@@ -1,0 +1,278 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useData } from "@/lib/use-data";
+import { Button } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import {
+  obtenerCooperacionesMayores,
+  obtenerSociosPorCooperacion,
+  type CooperacionMayor,
+  type CooperacionSocioDetalle,
+} from "./actions";
+import { formatMXN, formatFecha, COOPERACION_ESTADO_COLORS } from "@/types/finance";
+import type { EstadoCooperacion } from "@/types/finance";
+import RegistrarPagoModal from "./registrar-pago-modal";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const ESTADO_LABELS: Record<EstadoCooperacion, string> = {
+  pendiente:  "Pendiente",
+  parcial:    "Parcial",
+  completado: "Completado",
+  vencido:    "Vencido",
+};
+
+function Porcentaje({ value, total }: { value: string; total: string }) {
+  const pct = total === "0" ? 0 : Math.min(100, (Number(value) / Number(total)) * 100);
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 min-w-[60px]">
+        <div
+          className="bg-[var(--color-neon-cyan)] h-1.5 rounded-full transition-all"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+        {pct.toFixed(0)}%
+      </span>
+    </div>
+  );
+}
+
+// ─── Panel de socios por cooperación ─────────────────────────────────────────
+
+function SociosPanel({
+  concepto,
+  onPagar,
+}: {
+  concepto: CooperacionMayor;
+  onPagar: (socio: CooperacionSocioDetalle) => void;
+}) {
+  const { data: socios, loading } = useData(
+    () => obtenerSociosPorCooperacion(concepto.id),
+    [] as CooperacionSocioDetalle[]
+  );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-6 text-slate-400">
+        <span className="material-symbols-outlined animate-spin mr-2">sync</span>
+        Cargando socios...
+      </div>
+    );
+  }
+
+  if (!socios.length) {
+    return (
+      <p className="text-sm text-slate-400 italic py-4">
+        No hay socios asignados a esta cooperación.
+      </p>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
+            <th className="py-2 pr-4">Socio</th>
+            <th className="py-2 pr-4">Dirección</th>
+            <th className="py-2 pr-4 text-right">Total</th>
+            <th className="py-2 pr-4 text-right">Facturado</th>
+            <th className="py-2 pr-4 text-right">Pagado</th>
+            <th className="py-2 pr-4 text-right">Pendiente</th>
+            <th className="py-2 pr-4 text-center">Estado</th>
+            <th className="py-2 pr-4">Vence</th>
+            <th className="py-2" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          {socios.map((socio) => {
+            const pendiente = Math.round(
+              (Number(socio.monto_total) - Number(socio.monto_pagado)) * 100
+            ) / 100;
+            const isPagado = socio.estado === "completado";
+
+            return (
+              <tr key={socio.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">
+                  {socio.socio_nombre}
+                </td>
+                <td className="py-2.5 pr-4 text-slate-500 dark:text-slate-400 max-w-[160px] truncate text-xs">
+                  {socio.direccion_suministro || "—"}
+                </td>
+                <td className="py-2.5 pr-4 text-right font-mono text-slate-700 dark:text-slate-300">
+                  {formatMXN(socio.monto_total)}
+                </td>
+                <td className="py-2.5 pr-4 text-right font-mono text-slate-500">
+                  {formatMXN(socio.monto_facturado)}
+                </td>
+                <td className="py-2.5 pr-4 text-right font-mono text-green-600 dark:text-green-400">
+                  {formatMXN(socio.monto_pagado)}
+                </td>
+                <td className="py-2.5 pr-4 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
+                  {isPagado ? "—" : formatMXN(pendiente)}
+                </td>
+                <td className="py-2.5 pr-4 text-center">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${COOPERACION_ESTADO_COLORS[socio.estado]}`}>
+                    {ESTADO_LABELS[socio.estado]}
+                  </span>
+                </td>
+                <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
+                  {formatFecha(socio.fecha_fin)}
+                </td>
+                <td className="py-2.5">
+                  {!isPagado && (
+                    <Button
+                      variant="outline"
+                      className="h-8 px-3 text-xs"
+                      onClick={() => onPagar(socio)}
+                    >
+                      <span className="material-symbols-outlined text-[14px] mr-1">payments</span>
+                      Pagar
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ─── Página principal ─────────────────────────────────────────────────────────
+
+export default function CooperacionesMayoresPage() {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [pagoSocio, setPagoSocio] = useState<CooperacionSocioDetalle | null>(null);
+  const [pagoConceptoDesc, setPagoConceptoDesc] = useState("");
+
+  const { data: cooperaciones, loading, reload } = useData(
+    obtenerCooperacionesMayores,
+    [] as CooperacionMayor[]
+  );
+
+  const handlePagar = useCallback((socio: CooperacionSocioDetalle, descripcion: string) => {
+    setPagoSocio(socio);
+    setPagoConceptoDesc(descripcion);
+  }, []);
+
+  const handlePagoSuccess = useCallback(() => {
+    reload();
+    setPagoSocio(null);
+  }, [reload]);
+
+  return (
+    <>
+      {/* ── Header sticky ─────────────────────────────────────────────────── */}
+      <header className="w-full h-[68px] flex items-center justify-between px-8
+        border-b border-slate-200 dark:border-white/[0.06]
+        bg-white dark:bg-[#0d1117]
+        sticky top-0 z-30 transition-colors shrink-0">
+
+        <div className="flex flex-col justify-center gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">handshake</span>
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Cooperaciones</span>
+          </div>
+          <h2 className="text-[17px] font-semibold leading-none text-slate-800 dark:text-white">
+            Cooperaciones Mayores
+          </h2>
+        </div>
+      </header>
+
+      {/* ── Content ────────────────────────────────────────────────────────── */}
+      <div className="flex-1 p-8 space-y-6">
+
+        <Alert variant="info">
+          Los pagos se registran aquí de forma manual. Las cooperaciones menores (&lt;$1,000) se
+          incluyen automáticamente en los recibos de agua mensuales.
+        </Alert>
+
+        {/* Lista de cooperaciones */}
+        {loading ? (
+          <div className="text-center py-12 text-slate-400">
+            <span className="material-symbols-outlined text-4xl animate-spin">sync</span>
+            <p className="mt-2 text-sm">Cargando cooperaciones...</p>
+          </div>
+        ) : cooperaciones.length === 0 ? (
+          <div className="glass-panel rounded-2xl text-center py-16 text-slate-400">
+            <span className="material-symbols-outlined text-5xl">handshake</span>
+            <p className="mt-2 text-sm">No hay cooperaciones mayores activas.</p>
+            <p className="text-xs mt-1">
+              Crea conceptos de tipo &quot;Cooperación&quot; con precio ≥ $1,000 en el módulo de Conceptos de Cargo.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {cooperaciones.map((coop) => (
+              <div
+                key={coop.id}
+                className="glass-panel rounded-2xl overflow-hidden"
+              >
+                {/* Cabecera del concepto */}
+                <button
+                  className="w-full flex items-center gap-4 px-5 py-4 hover:bg-white/50 dark:hover:bg-white/5 transition-colors text-left"
+                  onClick={() => setExpandedId(expandedId === coop.id ? null : coop.id)}
+                >
+                  <span className="material-symbols-outlined text-[var(--color-neon-cyan)] shrink-0">handshake</span>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-slate-400">{coop.clave}</span>
+                      <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                        {coop.descripcion}
+                      </h3>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-sm">
+                      <span className="text-slate-500">
+                        {formatMXN(coop.precio)}/cuota
+                        {coop.duracion_meses ? ` · ${coop.duracion_meses} meses` : ""}
+                      </span>
+                      <span className="text-slate-400">
+                        {coop.total_socios} socios · {coop.socios_completados} completados
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Progreso global */}
+                  <div className="hidden sm:flex flex-col items-end gap-1 shrink-0 min-w-[160px]">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {formatMXN(coop.monto_pagado_global)} / {formatMXN(coop.monto_total_global)}
+                    </div>
+                    <Porcentaje value={coop.monto_pagado_global} total={coop.monto_total_global} />
+                  </div>
+
+                  <span className="material-symbols-outlined text-slate-400 shrink-0">
+                    {expandedId === coop.id ? "expand_less" : "expand_more"}
+                  </span>
+                </button>
+
+                {/* Panel de socios expandido */}
+                {expandedId === coop.id && (
+                  <div className="border-t border-slate-100 dark:border-white/5 px-5 py-4 bg-slate-50/50 dark:bg-white/[0.02]">
+                    <SociosPanel
+                      concepto={coop}
+                      onPagar={(socio) => handlePagar(socio, coop.descripcion)}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* ── Modal de pago ──────────────────────────────────────────────── */}
+      <RegistrarPagoModal
+        socio={pagoSocio}
+        concepto_descripcion={pagoConceptoDesc}
+        onClose={() => setPagoSocio(null)}
+        onSuccess={handlePagoSuccess}
+      />
+    </>
+  );
+}

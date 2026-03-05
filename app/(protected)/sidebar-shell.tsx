@@ -24,7 +24,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
 
   return (
     <aside
-      className={`relative z-20 h-screen flex flex-col justify-between glass-sidebar shrink-0 transition-[width] duration-300 ease-in-out ${
+      className={`relative z-20 h-screen flex flex-col glass-sidebar shrink-0 transition-[width] duration-300 ease-in-out ${
         collapsed ? 'w-[68px]' : 'w-72'
       }`}
     >
@@ -46,47 +46,45 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         </span>
       </button>
 
-      {/* ── Header — logo + nav ── */}
-      <div className="flex flex-col overflow-hidden py-6 flex-1">
+      {/* ── Logo (fijo, no scrollea) ── */}
+      <div className={`shrink-0 flex justify-center pt-6 pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-6'}`}>
+        {collapsed ? (
+          <Link
+            href="/dashboard"
+            title="Ir al dashboard"
+            className="w-9 h-9 rounded-xl flex items-center justify-center
+              bg-[var(--color-primary)]/10 dark:bg-[var(--color-primary)]/20
+              border border-[var(--color-primary)]/20 dark:border-[var(--color-primary)]/30"
+          >
+            <span className="text-sm font-black text-[var(--color-primary)] dark:text-blue-400 tracking-widest">H</span>
+          </Link>
+        ) : (
+          <Link href="/dashboard" className="block">
+            <Image
+              src="/logos/logo_hydra_modo_claro.png"
+              alt="Hydra"
+              width={220}
+              height={93}
+              priority
+              className="block dark:hidden h-auto w-[200px]"
+            />
+            <Image
+              src="/logos/logo_hydra_modo_oscuro.png"
+              alt="Hydra"
+              width={220}
+              height={93}
+              priority
+              className="hidden dark:block h-auto w-[200px]"
+            />
+          </Link>
+        )}
+      </div>
 
-        {/* Logo */}
-        <div className={`flex justify-center mb-8 transition-all duration-300 ${collapsed ? 'px-2' : 'px-6'}`}>
-          {collapsed ? (
-            <Link
-              href="/dashboard"
-              title="Ir al dashboard"
-              className="w-9 h-9 rounded-xl flex items-center justify-center
-                bg-[var(--color-primary)]/10 dark:bg-[var(--color-primary)]/20
-                border border-[var(--color-primary)]/20 dark:border-[var(--color-primary)]/30"
-            >
-              <span className="text-sm font-black text-[var(--color-primary)] dark:text-blue-400 tracking-widest">H</span>
-            </Link>
-          ) : (
-            <Link href="/dashboard" className="block">
-              <Image
-                src="/logos/logo_hydra_modo_claro.png"
-                alt="Hydra"
-                width={220}
-                height={93}
-                priority
-                className="block dark:hidden h-auto w-[200px]"
-              />
-              <Image
-                src="/logos/logo_hydra_modo_oscuro.png"
-                alt="Hydra"
-                width={220}
-                height={93}
-                priority
-                className="hidden dark:block h-auto w-[200px]"
-              />
-            </Link>
-          )}
-        </div>
-
-        {/* Navigation */}
-        <div className={`transition-all duration-300 ${collapsed ? 'px-2' : 'px-4'}`}>
-          <SidebarNav collapsed={collapsed} />
-        </div>
+      {/* ── Navigation (scrolleable si el contenido no cabe) ── */}
+      <div className={`flex-1 overflow-y-auto pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-4'}`}
+        style={{ scrollbarWidth: 'none' }}
+      >
+        <SidebarNav collapsed={collapsed} />
       </div>
 
       {/* ── Footer — usuario + logout ── */}

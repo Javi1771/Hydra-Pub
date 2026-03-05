@@ -42,21 +42,25 @@ export interface ContratoListItem {
 export async function obtenerSiguienteContrato(): Promise<string> {
   const supabase = await createClient();
 
+  // Fetch ALL existing CTR-XXXX numbers to find the true maximum.
+  // This prevents duplicates from gaps or ordering edge cases.
   const { data } = await supabase
     .from("contratos")
     .select("numero_contrato")
-    .like("numero_contrato", "CTR-%")
-    .order("numero_contrato", { ascending: false })
-    .limit(1);
+    .like("numero_contrato", "CTR-%");
 
   if (!data || data.length === 0) {
     return "CTR-0001";
   }
 
-  const ultimo = data[0].numero_contrato as string;
-  const numero = parseInt(ultimo.replace("CTR-", ""), 10);
-  const siguiente = (numero + 1).toString().padStart(4, "0");
-  return `CTR-${siguiente}`;
+  const numeros = data
+    .map((r) => parseInt((r.numero_contrato as string).replace("CTR-", ""), 10))
+    .filter((n) => !isNaN(n));
+
+  if (numeros.length === 0) return "CTR-0001";
+
+  const maximo = Math.max(...numeros);
+  return `CTR-${String(maximo + 1).padStart(4, "0")}`;
 }
 
 export async function buscarSocios(query: string): Promise<SocioBusqueda[]> {

@@ -7,6 +7,7 @@ import { registroSocioSchema } from "./schema";
 import { DocumentUpload } from "@/components/document-upload";
 import { Button } from "@/components/ui/button";
 import { SectionDivider } from "@/components/ui/section-divider";
+import { DatePicker } from "@/components/ui/date-picker";
 import type { RegistroResult } from "./actions";
 
 const LocationMap = dynamic(() => import("./location-map"), {
@@ -321,15 +322,13 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             <label htmlFor="fecha_nacimiento" className={labelClass}>
               Fecha de nacimiento <span className="text-red-500">*</span>
             </label>
-            <input
-              type="date"
+            <DatePicker
               id="fecha_nacimiento"
               name="fecha_nacimiento"
               required
-              onBlur={handleBlur}
-              className={getInputClass("fecha_nacimiento")}
+              onChange={(iso) => validateField("fecha_nacimiento", iso)}
+              error={allErrors.fecha_nacimiento?.[0]}
             />
-            <FieldError errors={allErrors.fecha_nacimiento} />
           </div>
         </div>
 
