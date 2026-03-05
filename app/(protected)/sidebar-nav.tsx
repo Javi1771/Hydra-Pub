@@ -36,6 +36,12 @@ const navItems = [
     icon: "inventory_2",
     isNew: true,
   },
+  {
+    label: "Asambleas",
+    href: "/asambleas",
+    icon: "groups",
+    isNew: true,
+  },
 ];
 
 export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {

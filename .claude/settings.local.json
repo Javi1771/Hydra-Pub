@@ -29,11 +29,23 @@
       "Bash(find \"D:/Proyectos personales/hydra1.0/db/schema\" -type f -name \"*.ts\" | xargs grep -l \"citizen\\\\|socio\\\\|contrato\\\\|perfil\" 2>/dev/null)",
       "Bash(wc:*)",
       "Bash(supabase:*)",
-      "Bash(PGPASSWORD=Ontheroad27 psql:*)"
+      "Bash(PGPASSWORD=Ontheroad27 psql:*)",
+      "WebSearch",
+      "WebFetch(domain:medium.com)",
+      "WebFetch(domain:www.velir.com)",
+      "WebFetch(domain:composio.dev)",
+      "WebFetch(domain:www.atlassian.com)",
+      "Bash(npx:*)",
+      "Bash(mcp-atlassian:*)",
+      "Bash(uv:*)",
+      "Bash(pip:*)",
+      "Bash(curl:*)",
+      "mcp__supabase__apply_migration"
     ]
   },
   "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
-    "supabase"
+    "supabase",
+    "atlassian"
   ]
 }

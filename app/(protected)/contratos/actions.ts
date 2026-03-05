@@ -30,6 +30,7 @@ export interface ContratoListItem {
   numero_contrato: string;
   direccion_suministro: string;
   estado: string;
+  contrato_pdf_url: string | null;
   created_at: string;
   citizen: {
     nombre: string;
@@ -110,7 +111,7 @@ export async function obtenerContratos(): Promise<ContratoListItem[]> {
 
   const { data, error } = await supabase
     .from("contratos")
-    .select("id, numero_contrato, direccion_suministro, estado, created_at, citizen_id")
+    .select("id, numero_contrato, direccion_suministro, estado, contrato_pdf_url, created_at, citizen_id")
     .order("created_at", { ascending: false })
     .limit(50);
 
@@ -131,9 +132,117 @@ export async function obtenerContratos(): Promise<ContratoListItem[]> {
     numero_contrato: contrato.numero_contrato,
     direccion_suministro: contrato.direccion_suministro,
     estado: contrato.estado,
+    contrato_pdf_url: contrato.contrato_pdf_url ?? null,
     created_at: contrato.created_at,
     citizen: citizenMap.get(contrato.citizen_id) ?? null,
   }));
+}
+
+export interface MedidorInfo {
+  numero_serie: string;
+  lectura_inicial: string;
+  foto_medidor_url: string | null;
+}
+
+export interface ContratoDetalle {
+  id: string;
+  numero_contrato: string;
+  direccion_suministro: string;
+  latitud: number | null;
+  longitud: number | null;
+  estado: string;
+  firma_url: string | null;
+  contrato_pdf_url: string | null;
+  created_at: string;
+  citizen: {
+    id: string;
+    folio: string;
+    nombre: string;
+    apellidos: string;
+    curp: string;
+    telefono: string;
+  } | null;
+  medidor: MedidorInfo | null;
+}
+
+export async function obtenerContratoDetalle(id: string): Promise<ContratoDetalle | null> {
+  const supabase = await createClient();
+
+  const { data: contrato, error } = await supabase
+    .from("contratos")
+    .select("id, numero_contrato, direccion_suministro, latitud, longitud, estado, firma_url, contrato_pdf_url, created_at, citizen_id")
+    .eq("id", id)
+    .single();
+
+  if (error || !contrato) return null;
+
+  const { data: citizen } = await supabase
+    .from("citizens")
+    .select("id, folio, nombre, apellidos, curp, telefono")
+    .eq("id", contrato.citizen_id)
+    .single();
+
+  const { data: medidor } = await supabase
+    .from("medidores")
+    .select("numero_serie, lectura_inicial, foto_medidor_url")
+    .eq("contrato_id", contrato.id)
+    .single();
+
+  return {
+    id: contrato.id,
+    numero_contrato: contrato.numero_contrato,
+    direccion_suministro: contrato.direccion_suministro,
+    latitud: contrato.latitud ?? null,
+    longitud: contrato.longitud ?? null,
+    estado: contrato.estado,
+    firma_url: contrato.firma_url ?? null,
+    contrato_pdf_url: contrato.contrato_pdf_url ?? null,
+    created_at: contrato.created_at,
+    citizen: citizen ?? null,
+    medidor: medidor ?? null,
+  };
+}
+
+export async function subirPdfFirmado(
+  contratoId: string,
+  formData: FormData
+): Promise<{ success: boolean; error?: string; url?: string }> {
+  const supabase = await createClient();
+
+  const { data: contrato } = await supabase
+    .from("contratos")
+    .select("numero_contrato")
+    .eq("id", contratoId)
+    .single();
+
+  if (!contrato) return { success: false, error: "Contrato no encontrado." };
+
+  const pdfFile = formData.get("pdf_firmado") as File | null;
+  if (!pdfFile || pdfFile.size === 0) {
+    return { success: false, error: "No se seleccionó ningún archivo." };
+  }
+  if (pdfFile.type !== "application/pdf") {
+    return { success: false, error: "El archivo debe ser un PDF." };
+  }
+
+  const path = `${contrato.numero_contrato}/contrato-firmado.pdf`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("contratos")
+    .upload(path, pdfFile, { upsert: true, contentType: "application/pdf" });
+
+  if (uploadError) return { success: false, error: uploadError.message };
+
+  const { data: urlData } = supabase.storage.from("contratos").getPublicUrl(path);
+
+  const { error: updateError } = await supabase
+    .from("contratos")
+    .update({ contrato_pdf_url: urlData.publicUrl })
+    .eq("id", contratoId);
+
+  if (updateError) return { success: false, error: updateError.message };
+
+  return { success: true, url: urlData.publicUrl };
 }
 
 export async function registrarContrato(
