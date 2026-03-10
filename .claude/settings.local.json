@@ -40,7 +40,10 @@
       "Bash(uv:*)",
       "Bash(pip:*)",
       "Bash(curl:*)",
-      "mcp__supabase__apply_migration"
+      "mcp__supabase__apply_migration",
+      "Bash(node:*)",
+      "Bash(python:*)",
+      "Bash(rm:*)"
     ]
   },
   "enableAllProjectMcpServers": true,

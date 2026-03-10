@@ -194,7 +194,7 @@ export async function generarRecibosDelPeriodo(
 
   // 1. Contratos activos + recibos ya existentes para este periodo
   const [{ data: contratos }, { data: recibosExistentes }] = await Promise.all([
-    supabase.from("contratos").select("id").eq("estado", "activo"),
+    supabase.from("contratos").select("id, citizen_id").eq("estado", "activo"),
     supabase.from("recibos").select("contrato_id").eq("periodo", periodo).eq("tipo", "agua"),
   ]);
 
@@ -207,6 +207,15 @@ export async function generarRecibosDelPeriodo(
 
   const sinReciboIds = sinRecibo.map((c: any) => c.id as string);
 
+  // Mapa contrato_id → citizen_id (para buscar cargos pendientes)
+  const ciudadanoByContrato: Record<string, string> = {};
+  (contratos ?? []).forEach((c: any) => {
+    if (c.citizen_id) ciudadanoByContrato[c.id] = c.citizen_id;
+  });
+  const ciudadanoIdsSinRecibo = sinRecibo
+    .map((c: any) => ciudadanoByContrato[c.id])
+    .filter(Boolean) as string[];
+
   // 2. Consultas en bloque
   const [
     { data: medidoresData },
@@ -215,6 +224,7 @@ export async function generarRecibosDelPeriodo(
     { data: conceptoMoraArr },
     { data: recibosAnteriores },
     { data: coopsRows },
+    { data: cargosPendientesRows },
   ] = await Promise.all([
     supabase.from("medidores")
       .select("id, contrato_id, numero_serie")
@@ -251,6 +261,13 @@ export async function generarRecibosDelPeriodo(
       .neq("estado", "completado")
       .gte("fecha_fin", hoy)
       .in("contrato_id", sinReciboIds),
+
+    ciudadanoIdsSinRecibo.length > 0
+      ? supabase.from("cargos_pendientes")
+          .select("id, citizen_id, concepto_id, concepto_clave, concepto_descripcion, monto")
+          .eq("estado", "pendiente")
+          .in("citizen_id", ciudadanoIdsSinRecibo)
+      : Promise.resolve({ data: [] }),
   ]);
 
   // 3. Construir mapas auxiliares
@@ -303,6 +320,13 @@ export async function generarRecibosDelPeriodo(
 
   const conceptoAgua = (conceptoAguaArr ?? [])[0] ?? null;
   const conceptoMora = (conceptoMoraArr ?? [])[0] ?? null;
+
+  // Mapa citizen_id → cargos_pendientes[]
+  const cargosByCitizenId: Record<string, any[]> = {};
+  (cargosPendientesRows ?? []).forEach((cp: any) => {
+    if (!cargosByCitizenId[cp.citizen_id]) cargosByCitizenId[cp.citizen_id] = [];
+    cargosByCitizenId[cp.citizen_id].push(cp);
+  });
 
   type Linea = {
     concepto_id: string | null;
@@ -399,7 +423,27 @@ export async function generarRecibosDelPeriodo(
       total += Number(cf.precio);
     }
 
-    // e) Insertar recibo
+    // e) Multas de asamblea pendientes del ciudadano
+    const ciudadanoId = ciudadanoByContrato[contratoId];
+    const multasPendientes = ciudadanoId ? (cargosByCitizenId[ciudadanoId] ?? []) : [];
+    const multasAplicar: string[] = [];
+
+    for (const multa of multasPendientes) {
+      const monto = Number(multa.monto);
+      lineas.push({
+        concepto_id:              multa.concepto_id,
+        concepto_clave:           multa.concepto_clave,
+        concepto_descripcion:     multa.concepto_descripcion,
+        tipo_concepto:            "multa",
+        precio_unitario_aplicado: monto,
+        cantidad:                 1,
+        subtotal:                 monto,
+      });
+      total += monto;
+      multasAplicar.push(multa.id);
+    }
+
+    // f) Insertar recibo
     const { data: recibo, error: reciboErr } = await supabase
       .from("recibos")
       .insert({
@@ -415,7 +459,7 @@ export async function generarRecibosDelPeriodo(
 
     if (reciboErr || !recibo) continue;
 
-    // f) Insertar detalle (precios congelados — HYD-19)
+    // g) Insertar detalle (precios congelados — HYD-19)
     if (lineas.length > 0) {
       await supabase.from("detalle_recibo").insert(
         lineas.map((l) => ({
@@ -431,7 +475,15 @@ export async function generarRecibosDelPeriodo(
       );
     }
 
-    // g) Actualizar monto_facturado en cooperacion_socios
+    // h) Marcar multas como aplicadas
+    if (multasAplicar.length > 0) {
+      await supabase
+        .from("cargos_pendientes")
+        .update({ estado: "aplicado" })
+        .in("id", multasAplicar);
+    }
+
+    // i) Actualizar monto_facturado en cooperacion_socios
     for (const upd of coopsActualizadas) {
       await supabase
         .from("cooperacion_socios")

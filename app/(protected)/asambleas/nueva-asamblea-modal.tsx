@@ -176,30 +176,12 @@ export function NuevaAsambleaModal({ open, onClose, onSuccess }: Props) {
             )}
           </div>
 
-          {/* Monto Multa */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">
-              Monto de Multa por Inasistencia
-            </label>
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-gray-400 font-medium">
-                $
-              </span>
-              <input name="monto_multa" type="number" min="0" step="0.01"
-                defaultValue="0"
-                className="w-full rounded-xl border border-gray-200 dark:border-slate-600
-                  bg-white dark:bg-slate-800 pl-8 pr-4 py-2.5 text-sm
-                  text-gray-900 dark:text-white
-                  focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20
-                  transition-all" />
-            </div>
-            <p className="text-xs text-gray-400 dark:text-slate-500">
-              Se aplicará como cargo a los socios ausentes al cerrar la asamblea
-            </p>
-            {fieldErrors.monto_multa && (
-              <p className="text-xs text-red-500">{fieldErrors.monto_multa[0]}</p>
-            )}
-          </div>
+          {/* Nota multa */}
+          <p className="text-xs text-gray-400 dark:text-slate-500 bg-gray-50 dark:bg-slate-800/50
+            rounded-xl px-4 py-3 border border-gray-100 dark:border-slate-700">
+            💡 La multa por inasistencia se configura en
+            <span className="font-semibold text-gray-600 dark:text-slate-300"> Conceptos de Cargo → MULTA-ASAMBLEA</span>.
+          </p>
         </form>
 
         {/* Footer */}

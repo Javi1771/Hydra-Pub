@@ -127,7 +127,6 @@ export async function crearAsamblea(formData: FormData): Promise<CrearAsambleaRe
     descripcion: formData.get('descripcion') || undefined,
     fecha_hora:  formData.get('fecha_hora'),
     lugar:       formData.get('lugar'),
-    monto_multa: formData.get('monto_multa'),
   };
 
   const parsed = nuevaAsambleaSchema.safeParse(raw);
@@ -149,7 +148,6 @@ export async function crearAsamblea(formData: FormData): Promise<CrearAsambleaRe
       descripcion: parsed.data.descripcion ?? null,
       fecha_hora:  new Date(parsed.data.fecha_hora).toISOString(),
       lugar:       parsed.data.lugar,
-      monto_multa: parsed.data.monto_multa,
     })
     .select('id')
     .single();
@@ -161,8 +159,7 @@ export async function crearAsamblea(formData: FormData): Promise<CrearAsambleaRe
   // Cargar socios activos y pre-registrarlos como 'ausente'
   const { data: socios } = await supabase
     .from('citizens')
-    .select('id')
-    .eq('activo', true);
+    .select('id');
 
   if (socios && socios.length > 0) {
     const registros = socios.map(s => ({
@@ -274,6 +271,8 @@ export async function enviarNotificaciones(
   let sinEmail = 0;
   let errores  = 0;
 
+  console.log(`[email] Procesando ${asistencia.length} registros de asistencia para asamblea ${asambleaId}`);
+
   for (const registro of asistencia) {
     const { data: citizen } = await supabase
       .from('citizens')
@@ -281,7 +280,33 @@ export async function enviarNotificaciones(
       .eq('id', registro.citizen_id)
       .single();
 
-    if (!citizen?.email) { sinEmail++; continue; }
+    if (!citizen?.email) {
+      console.log(`[email] Sin email: citizen_id=${registro.citizen_id}`);
+      sinEmail++;
+      continue;
+    }
+
+    // Saltar emails claramente falsos (dominios de prueba) o cuentas genéricas fake
+    const emailLower = citizen.email.toLowerCase();
+    const esFake =
+      emailLower.endsWith('@example.com') ||
+      emailLower.endsWith('@ejemplo.com') ||
+      emailLower.endsWith('@test.com') ||
+      emailLower === 'tu@ejemplo.com' ||
+      // Gmail genéricos claramente de prueba
+      emailLower === 'abs@gmail.com' ||
+      emailLower === 'fresita@gmail.com' ||
+      emailLower === 'rober@gmail.com' ||
+      emailLower === 'mario@gmail.com' ||
+      emailLower === 'rulo@gmail.com';
+
+    if (esFake) {
+      console.log(`[email] Saltando email de prueba: ${citizen.email}`);
+      sinEmail++;
+      continue;
+    }
+
+    console.log(`[email] Intentando enviar a ${citizen.email} (${citizen.folio})`);
 
     // Generar QR con el citizen_id
     const qrDataUrl = await QRCode.toDataURL(registro.citizen_id, {
@@ -300,8 +325,16 @@ export async function enviarNotificaciones(
       folio:         citizen.folio,
     });
 
-    if (result.success) { enviados++; } else { errores++; }
+    if (result.success) {
+      console.log(`[email] ✓ Enviado a ${citizen.email}`);
+      enviados++;
+    } else {
+      console.error(`[email] ✗ Error enviando a ${citizen.email}:`, result.error);
+      errores++;
+    }
   }
+
+  console.log(`[email] Resumen: enviados=${enviados}, sinEmail=${sinEmail}, errores=${errores}`);
 
   // Marcar como notificados si al menos uno se envió
   if (enviados > 0) {
@@ -319,16 +352,16 @@ export async function cerrarAsamblea(id: string): Promise<CerrarAsambleaResult> 
 
   const { data: asamblea } = await supabase
     .from('asambleas')
-    .select('monto_multa')
+    .select('id')
     .eq('id', id)
     .single();
 
   if (!asamblea) return { success: false, error: 'Asamblea no encontrada' };
 
-  // Obtener concepto de multa (para trazabilidad, precio se congela desde la asamblea)
+  // Leer precio desde conceptos_cargo (fuente única de verdad — Opción A)
   const { data: conceptoMulta } = await supabase
     .from('conceptos_cargo')
-    .select('id, clave, descripcion')
+    .select('id, clave, descripcion, precio')
     .eq('clave', 'MULTA-ASAMBLEA')
     .eq('activo', true)
     .single();
@@ -342,13 +375,15 @@ export async function cerrarAsamblea(id: string): Promise<CerrarAsambleaResult> 
 
   let multasGeneradas = 0;
 
-  if (ausentes && ausentes.length > 0 && asamblea.monto_multa > 0) {
+  const montoMulta = Number(conceptoMulta?.precio ?? 0);
+
+  if (ausentes && ausentes.length > 0 && montoMulta > 0) {
     const cargos = ausentes.map(a => ({
       citizen_id:           a.citizen_id,
       concepto_id:          conceptoMulta?.id ?? null,
       concepto_clave:       conceptoMulta?.clave ?? 'MULTA-ASAMBLEA',
       concepto_descripcion: conceptoMulta?.descripcion ?? 'Multa por Inasistencia a Asamblea',
-      monto:                asamblea.monto_multa,  // precio congelado (HYD-19)
+      monto:                montoMulta,  // precio congelado desde conceptos_cargo (HYD-19)
       motivo:               `Inasistencia a asamblea`,
       asamblea_id:          id,
       estado:               'pendiente',
@@ -372,6 +407,76 @@ export async function cerrarAsamblea(id: string): Promise<CerrarAsambleaResult> 
   return { success: true, multasGeneradas };
 }
 
+export async function editarAsamblea(id: string, formData: FormData): Promise<ActionResult> {
+  const raw = {
+    titulo:      formData.get('titulo'),
+    descripcion: formData.get('descripcion') || undefined,
+    fecha_hora:  formData.get('fecha_hora'),
+    lugar:       formData.get('lugar'),
+  };
+
+  const parsed = nuevaAsambleaSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: 'Datos inválidos',
+      fieldErrors: parsed.error.flatten().fieldErrors as Record<string, string[]>,
+    };
+  }
+
+  const supabase = await createClient();
+
+  // Solo se puede editar si está programada
+  const { data: asamblea } = await supabase
+    .from('asambleas')
+    .select('estado')
+    .eq('id', id)
+    .single();
+
+  if (!asamblea) return { success: false, error: 'Asamblea no encontrada' };
+  if (asamblea.estado !== 'programada') {
+    return { success: false, error: 'Solo se pueden editar asambleas con estado "Programada"' };
+  }
+
+  const { error } = await supabase
+    .from('asambleas')
+    .update({
+      titulo:      parsed.data.titulo,
+      descripcion: parsed.data.descripcion ?? null,
+      fecha_hora:  new Date(parsed.data.fecha_hora).toISOString(),
+      lugar:       parsed.data.lugar,
+    })
+    .eq('id', id);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
+export async function eliminarAsamblea(id: string): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  // Solo se puede eliminar si está programada
+  const { data: asamblea } = await supabase
+    .from('asambleas')
+    .select('estado')
+    .eq('id', id)
+    .single();
+
+  if (!asamblea) return { success: false, error: 'Asamblea no encontrada' };
+  if (asamblea.estado !== 'programada') {
+    return { success: false, error: 'Solo se pueden eliminar asambleas con estado "Programada"' };
+  }
+
+  // asistencia_asamblea se borra en cascada (ON DELETE CASCADE)
+  const { error } = await supabase
+    .from('asambleas')
+    .delete()
+    .eq('id', id);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
 export async function buscarSocioPorTexto(query: string) {
   if (!query || query.trim().length < 2) return [];
 
@@ -382,7 +487,6 @@ export async function buscarSocioPorTexto(query: string) {
     .from('citizens')
     .select('id, folio, nombre, apellidos, email')
     .or(`nombre.ilike.${q},apellidos.ilike.${q},folio.ilike.${q}`)
-    .eq('activo', true)
     .limit(10);
 
   if (error || !data) return [];

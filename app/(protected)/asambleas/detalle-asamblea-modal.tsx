@@ -197,43 +197,55 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
         )}
 
         {/* Contenido */}
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
 
-          {/* ── Vista INFO / PROGRAMADA ── */}
-          {(vista === 'info' || asamblea.estado === 'programada' || asamblea.estado === 'cancelada') && (
+          {/* ── Vista INFO ── programada / cancelada siempre; en_curso+cerrada cuando tab=info */}
+          {(asamblea.estado === 'programada' || asamblea.estado === 'cancelada' || vista === 'info') &&
+           vista !== 'checkin' && vista !== 'resumen' && (
             <div className="space-y-4">
+
+              {/* Orden del día */}
               {asamblea.descripcion && (
-                <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4">
-                  <p className="text-xs font-semibold uppercase text-gray-400 mb-2">Orden del día</p>
-                  <p className="text-sm text-gray-700 dark:text-slate-300 whitespace-pre-wrap">
+                <div className="rounded-xl border border-gray-100 dark:border-slate-700
+                  bg-gray-50 dark:bg-slate-800 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400
+                    dark:text-slate-500 mb-2">
+                    Orden del día
+                  </p>
+                  <p className="text-sm text-gray-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
                     {asamblea.descripcion}
                   </p>
                 </div>
               )}
 
+              {/* Stats convocatoria */}
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4">
-                  <p className="text-xs text-gray-400 mb-1">Socios convocados</p>
+                <div className="rounded-xl border border-gray-100 dark:border-slate-700
+                  bg-gray-50 dark:bg-slate-800 px-5 py-4 flex flex-col items-center text-center gap-1">
+                  <span className="text-xl">👥</span>
                   <p className="text-2xl font-bold text-gray-900 dark:text-white">{total}</p>
+                  <p className="text-xs text-gray-400 dark:text-slate-500">Socios convocados</p>
                 </div>
-                <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4">
-                  <p className="text-xs text-gray-400 mb-1">Multa por inasistencia</p>
+                <div className="rounded-xl border border-gray-100 dark:border-slate-700
+                  bg-gray-50 dark:bg-slate-800 px-5 py-4 flex flex-col items-center text-center gap-1">
+                  <span className="text-xl">💸</span>
                   <p className="text-2xl font-bold text-gray-900 dark:text-white">
                     ${Number(asamblea.monto_multa).toFixed(2)}
                   </p>
+                  <p className="text-xs text-gray-400 dark:text-slate-500">Multa por inasistencia</p>
                 </div>
               </div>
 
-              {/* Acciones según estado */}
+              {/* Acciones — solo programada */}
               {asamblea.estado === 'programada' && (
-                <div className="space-y-3 pt-2">
+                <div className="space-y-3 pt-1">
                   <button
                     disabled={isPending}
                     onClick={() => startTransition(async () => {
                       const r = await enviarNotificaciones(asamblea.id);
                       if (r.success) {
-                        showFeedback('ok',
-                          `Enviados: ${r.enviados} · Sin email: ${r.sinEmail} · Errores: ${r.errores}`);
+                        const msg = `✓ Enviados: ${r.enviados}${r.sinEmail ? ` · Sin email: ${r.sinEmail}` : ''}${r.errores ? ` · Errores: ${r.errores}` : ''}`;
+                        showFeedback(r.errores ? 'warn' : 'ok', msg);
                         await cargar();
                       } else {
                         showFeedback('err', r.error ?? 'Error al enviar');
@@ -265,19 +277,18 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
           {/* ── Vista CHECK-IN ── */}
           {vista === 'checkin' && asamblea.estado === 'en_curso' && (
             <div className="space-y-4">
+
               {/* Barra de quórum */}
-              <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4">
+              <div className="rounded-xl border border-gray-100 dark:border-slate-700
+                bg-gray-50 dark:bg-slate-800 p-4">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold text-gray-700 dark:text-slate-300">
-                    Quórum
-                  </span>
+                  <span className="text-sm font-semibold text-gray-700 dark:text-slate-300">Quórum</span>
                   <span className="text-sm font-bold text-cyan-600 dark:text-cyan-400">
                     {presentes} / {total} ({porcentaje}%)
                   </span>
                 </div>
                 <div className="w-full h-3 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
+                  <div className="h-full rounded-full transition-all duration-500"
                     style={{
                       width: `${porcentaje}%`,
                       background: porcentaje >= 50
@@ -292,7 +303,7 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
 
               {/* Feedback toast */}
               {feedback && (
-                <div className={`rounded-xl px-4 py-3 text-sm font-medium transition-all ${
+                <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
                   feedback.type === 'ok'   ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400' :
                   feedback.type === 'warn' ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400' :
                                              'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400'
@@ -303,7 +314,8 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
 
               {/* Escáner QR */}
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-400 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400
+                  dark:text-slate-500 mb-2">
                   Escanear QR del socio
                 </p>
                 <Html5QrcodeScanner onScan={handleQrScan} />
@@ -311,7 +323,8 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
 
               {/* Búsqueda manual */}
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-400 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400
+                  dark:text-slate-500 mb-2">
                   O buscar por nombre / folio
                 </p>
                 <div className="relative">
@@ -343,7 +356,7 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
                           </p>
                           <p className="text-xs text-gray-400">{s.folio}</p>
                         </div>
-                        <span className="text-xs text-cyan-600 dark:text-cyan-400 font-semibold">
+                        <span className="text-xs text-cyan-600 dark:text-cyan-400 font-semibold shrink-0 ml-3">
                           Registrar →
                         </span>
                       </button>
@@ -354,33 +367,29 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
 
               {/* Últimos registros */}
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-400 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400
+                  dark:text-slate-500 mb-2">
                   Últimos registros
                 </p>
                 <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {asistencia
-                    .filter(a => a.estado === 'presente')
-                    .slice(0, 10)
-                    .map(a => (
-                      <div key={a.id}
-                        className="flex items-center justify-between bg-green-50 dark:bg-green-900/10
-                          rounded-lg px-3 py-2">
-                        <span className="text-sm text-gray-800 dark:text-white">
-                          {a.citizen?.nombre} {a.citizen?.apellidos}
+                  {asistencia.filter(a => a.estado === 'presente').slice(0, 10).map(a => (
+                    <div key={a.id}
+                      className="flex items-center justify-between
+                        bg-green-50 dark:bg-green-900/10 rounded-lg px-3 py-2">
+                      <span className="text-sm text-gray-800 dark:text-white">
+                        {a.citizen?.nombre} {a.citizen?.apellidos}
+                      </span>
+                      {a.hora_registro && (
+                        <span className="text-xs text-gray-400 shrink-0 ml-3">
+                          {new Date(a.hora_registro).toLocaleTimeString('es-MX', {
+                            hour: '2-digit', minute: '2-digit',
+                          })}
                         </span>
-                        {a.hora_registro && (
-                          <span className="text-xs text-gray-400">
-                            {new Date(a.hora_registro).toLocaleTimeString('es-MX', {
-                              hour: '2-digit', minute: '2-digit'
-                            })}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      )}
+                    </div>
+                  ))}
                   {asistencia.filter(a => a.estado === 'presente').length === 0 && (
-                    <p className="text-xs text-gray-400 text-center py-4">
-                      Aún no hay registros
-                    </p>
+                    <p className="text-xs text-gray-400 text-center py-4">Aún no hay registros</p>
                   )}
                 </div>
               </div>
@@ -401,68 +410,99 @@ export function DetalleAsambleaModal({ asambleaId, onClose, onSuccess }: Props) 
                 })}
                 className="w-full py-3 rounded-xl text-sm font-bold border-2
                   border-red-400 text-red-600 dark:text-red-400
-                  hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors
-                  disabled:opacity-50">
+                  hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-50">
                 {isPending ? 'Cerrando...' : '🔒 Cerrar Asamblea y Generar Multas'}
               </button>
             </div>
           )}
 
           {/* ── Vista RESUMEN ── */}
-          {(vista === 'resumen' || asamblea.estado === 'cerrada') && vista !== 'checkin' && (
+          {vista === 'resumen' && (
             <div className="space-y-4">
+
+              {/* Stats 3 columnas */}
               <div className="grid grid-cols-3 gap-3">
                 {[
-                  { label: 'Presentes', value: presentes, color: 'text-green-600 dark:text-green-400' },
-                  { label: 'Ausentes', value: ausentes, color: 'text-red-500 dark:text-red-400' },
-                  { label: 'Total', value: total, color: 'text-gray-800 dark:text-white' },
+                  { label: 'Presentes', value: presentes, icon: '✅',
+                    num: 'text-green-600 dark:text-green-400',
+                    bg: 'bg-green-50 dark:bg-green-900/10 border-green-100 dark:border-green-900/30' },
+                  { label: 'Ausentes', value: ausentes, icon: '❌',
+                    num: 'text-red-500 dark:text-red-400',
+                    bg: 'bg-red-50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30' },
+                  { label: 'Total', value: total, icon: '👥',
+                    num: 'text-gray-800 dark:text-white',
+                    bg: 'bg-gray-50 dark:bg-slate-800 border-gray-100 dark:border-slate-700' },
                 ].map(s => (
-                  <div key={s.label} className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4 text-center">
-                    <p className="text-xs text-gray-400 mb-1">{s.label}</p>
-                    <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                  <div key={s.label}
+                    className={`rounded-xl border ${s.bg} px-3 py-4 flex flex-col items-center text-center gap-1`}>
+                    <span className="text-base">{s.icon}</span>
+                    <p className={`text-2xl font-bold ${s.num}`}>{s.value}</p>
+                    <p className="text-[10px] text-gray-400 dark:text-slate-500 font-medium">{s.label}</p>
                   </div>
                 ))}
               </div>
 
-              {/* Barra resumen */}
-              <div className="bg-gray-50 dark:bg-slate-800 rounded-xl p-4">
-                <div className="flex justify-between text-xs text-gray-500 mb-1">
-                  <span>Asistencia</span>
-                  <span>{porcentaje}%</span>
+              {/* Barra de asistencia */}
+              <div className="rounded-xl border border-gray-100 dark:border-slate-700
+                bg-gray-50 dark:bg-slate-800 px-5 py-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-semibold text-gray-700 dark:text-slate-300">
+                    Asistencia
+                  </span>
+                  <span className={`text-sm font-bold ${
+                    porcentaje >= 50
+                      ? 'text-green-600 dark:text-green-400'
+                      : 'text-red-500 dark:text-red-400'
+                  }`}>
+                    {porcentaje}%
+                  </span>
                 </div>
-                <div className="w-full h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                  <div className="h-full rounded-full bg-green-500 transition-all"
-                    style={{ width: `${porcentaje}%` }} />
+                <div className="w-full h-2.5 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${porcentaje}%`,
+                      background: porcentaje >= 50
+                        ? 'linear-gradient(90deg,#16a34a,#22c55e)'
+                        : 'linear-gradient(90deg,#dc2626,#f87171)',
+                    }} />
                 </div>
+                <p className="text-xs text-gray-400 mt-2">
+                  {presentes} de {total} socios asistieron ·{' '}
+                  {porcentaje >= 50 ? '✓ Quórum alcanzado' : 'Sin quórum'}
+                </p>
               </div>
 
-              {/* Lista completa */}
+              {/* Lista de asistencia */}
               <div>
-                <p className="text-xs font-semibold uppercase text-gray-400 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400
+                  dark:text-slate-500 mb-2">
                   Lista de asistencia
                 </p>
-                <div className="space-y-1 max-h-64 overflow-y-auto">
-                  {asistencia.map(a => (
-                    <div key={a.id}
-                      className="flex items-center justify-between px-3 py-2 rounded-lg
-                        bg-gray-50 dark:bg-slate-800">
-                      <div>
-                        <p className="text-sm text-gray-800 dark:text-white">
-                          {a.citizen?.nombre} {a.citizen?.apellidos}
-                        </p>
-                        <p className="text-xs text-gray-400">{a.citizen?.folio}</p>
+                <div className="rounded-xl border border-gray-100 dark:border-slate-700 overflow-hidden">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-700">
+                    {asistencia.map(a => (
+                      <div key={a.id}
+                        className="flex items-center justify-between px-4 py-3
+                          bg-white dark:bg-slate-800/60
+                          hover:bg-gray-50 dark:hover:bg-slate-700/40 transition-colors">
+                        <div className="min-w-0 flex-1 mr-3">
+                          <p className="text-sm font-medium text-gray-800 dark:text-white truncate">
+                            {a.citizen?.nombre} {a.citizen?.apellidos}
+                          </p>
+                          <p className="text-xs text-gray-400 dark:text-slate-500">{a.citizen?.folio}</p>
+                        </div>
+                        <span className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${
+                          a.estado === 'presente'
+                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                            : a.estado === 'justificado'
+                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+                            : 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'
+                        }`}>
+                          {a.estado === 'presente' ? 'Presente' : a.estado === 'justificado' ? 'Justificado' : 'Ausente'}
+                        </span>
                       </div>
-                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                        a.estado === 'presente'
-                          ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                          : a.estado === 'justificado'
-                          ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                          : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                      }`}>
-                        {a.estado === 'presente' ? 'Presente' : a.estado === 'justificado' ? 'Justificado' : 'Ausente'}
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

@@ -17,10 +17,10 @@ interface CredencialParams {
   to: string;
   nombreSocio: string;
   tituloAsamblea: string;
-  fechaHora: string;    // formato legible "4 de marzo de 2026 a las 18:00"
+  fechaHora: string;
   lugar: string;
-  qrDataUrl: string;   // base64 data URL de la imagen QR
-  folio: string;        // folio del socio
+  qrDataUrl: string;  // base64 data URL → se convierte a adjunto CID
+  folio: string;
 }
 
 export async function enviarCredencialAsamblea(
@@ -115,15 +115,15 @@ export async function enviarCredencialAsamblea(
                 <tr>
                   <td style="padding:28px;text-align:center;">
                     <p style="color:#0A4F6F;font-size:14px;font-weight:700;
-                                margin:0 0 16px;text-transform:uppercase;letter-spacing:1px;">
+                                margin:0 0 12px;text-transform:uppercase;letter-spacing:1px;">
                       🎫 Tu Credencial Digital
                     </p>
-                    <img src="${qrDataUrl}" alt="Código QR de asistencia"
-                      width="200" height="200"
-                      style="border-radius:8px;border:4px solid white;
-                              box-shadow:0 4px 16px rgba(0,0,0,0.15);" />
-                    <p style="color:#64748b;font-size:12px;margin:12px 0 0;">
-                      Presenta este QR en la entrada de la asamblea
+                    <p style="color:#374151;font-size:15px;margin:0 0 8px;">
+                      Tu código QR de asistencia está adjunto a este correo.
+                    </p>
+                    <p style="color:#64748b;font-size:13px;margin:0;">
+                      Abre el archivo <strong>credencial-qr-${folio}.png</strong> y preséntalo<br/>
+                      en la entrada de la asamblea para registrar tu asistencia.
                     </p>
                   </td>
                 </tr>
@@ -166,16 +166,33 @@ export async function enviarCredencialAsamblea(
 </html>
   `.trim();
 
+  // Convertir data URL a Buffer y adjuntar como archivo PNG normal
+  const base64Data = qrDataUrl.replace(/^data:image\/png;base64,/, '');
+  const qrBuffer = Buffer.from(base64Data, 'base64');
+
   try {
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${process.env.EMAIL_FROM_NAME || 'Hydra'}" <${process.env.EMAIL_USER}>`,
       to,
-      subject: `📋 Convocatoria: ${tituloAsamblea} — ${fechaHora}`,
+      subject: `Convocatoria Asamblea: ${tituloAsamblea} [${folio}]`,
       html,
+      attachments: [
+        {
+          filename: `credencial-qr-${folio}.png`,
+          content: qrBuffer,
+          contentType: 'image/png',
+        },
+      ],
     });
-    return { success: true };
+    console.log(`[smtp] messageId=${info.messageId}`);
+    console.log(`[smtp] accepted=${JSON.stringify(info.accepted)}`);
+    console.log(`[smtp] rejected=${JSON.stringify(info.rejected)}`);
+    console.log(`[smtp] response=${info.response}`);
+    const reallyAccepted = info.accepted && info.accepted.length > 0;
+    return { success: reallyAccepted, error: reallyAccepted ? undefined : `Rechazado por SMTP: ${info.response}` };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Error desconocido';
+    console.error(`[smtp] EXCEPCIÓN:`, message);
     return { success: false, error: message };
   }
 }
