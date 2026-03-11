@@ -91,6 +91,18 @@ export async function POST(
         .eq("id", cs.id);
     }
 
+    // Marcar cargos_pendientes (multas por asamblea) incluidos en este recibo
+    const cargoIds = (recibo.detalle_recibo ?? [])
+      .map((d: any) => d.cargo_pendiente_id)
+      .filter(Boolean) as string[];
+
+    if (cargoIds.length > 0) {
+      await supabase
+        .from("cargos_pendientes")
+        .update({ estado: "pagado" })
+        .in("id", cargoIds);
+    }
+
     // Guardar comprobante si se envió referencia o datos del procesador
     let comprobante_id: string | undefined;
     if (referencia_externa || datos_pago) {

@@ -326,6 +326,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
               id="fecha_nacimiento"
               name="fecha_nacimiento"
               required
+              maxDate={new Date().toISOString().split("T")[0]}
+              minYear={1920}
               onChange={(iso) => validateField("fecha_nacimiento", iso)}
               error={allErrors.fecha_nacimiento?.[0]}
             />

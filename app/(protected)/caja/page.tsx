@@ -39,6 +39,7 @@ const RESUMEN_DEFAULT: ResumenPagos = {
   transferencia: { count: 0, total: 0 },
   tarjeta:       { count: 0, total: 0 },
   externo:       { count: 0, total: 0 },
+  multas:        { count: 0, total: 0 },
   total_banco:   0,
   total_general: 0,
 };
@@ -215,8 +216,8 @@ export default function CorteDeCajaPage() {
           )}
         </div>
 
-        {/* B) 4 stat cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {/* B) Stat cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           <StatCard
             icon="payments"
             label="Efectivo"
@@ -237,6 +238,13 @@ export default function CorteDeCajaPage() {
             total={resumen.tarjeta.total + resumen.externo.total}
             count={resumen.tarjeta.count + resumen.externo.count}
             colorClass="text-purple-600 dark:text-purple-400"
+          />
+          <StatCard
+            icon="gavel"
+            label="Multas asamblea"
+            total={resumen.multas.total}
+            count={resumen.multas.count}
+            colorClass="text-red-600 dark:text-red-400"
           />
           <StatCard
             icon="savings"

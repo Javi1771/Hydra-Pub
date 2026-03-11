@@ -1,13 +1,14 @@
 /**
  * GET /api/v1/recibos/pendientes
  *
- * Devuelve todos los recibos de agua con estado 'pendiente',
- * enriquecidos con nombre y contacto del socio.
+ * Devuelve recibos de agua con estado 'pendiente' (endpoint administrativo).
+ * Para el portal del socio usa GET /api/v1/socios/:contrato_id/cuenta.
  *
  * Query params:
- *   periodo  (opcional) — YYYY-MM-DD (primer día del mes). Default: mes actual.
- *   limit    (opcional) — max resultados. Default: 200.
- *   offset   (opcional) — para paginación. Default: 0.
+ *   periodo  (opcional) — YYYY-MM-DD. Si se omite, devuelve TODOS los periodos pendientes.
+ *   tipo     (opcional) — "agua" | "cooperacion". Default: "agua".
+ *   limit    (opcional) — Default: 200, máx 500.
+ *   offset   (opcional) — Default: 0.
  */
 
 import { NextRequest } from "next/server";
@@ -19,30 +20,38 @@ export async function GET(request: NextRequest) {
   if (authError) return authError;
 
   const { searchParams } = request.nextUrl;
-  const limit  = Math.min(Number(searchParams.get("limit")  ?? 200), 500);
-  const offset = Number(searchParams.get("offset") ?? 0);
-
-  const periodoParam = searchParams.get("periodo");
-  const periodo = periodoParam
-    ?? new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  const limit       = Math.min(Number(searchParams.get("limit")  ?? 200), 500);
+  const offset      = Number(searchParams.get("offset") ?? 0);
+  const periodoParam = searchParams.get("periodo") ?? null;
+  const tipo        = searchParams.get("tipo") ?? "agua";
 
   try {
     const supabase = createAdminClient();
 
-    const { data: recibosData, error } = await supabase
+    let query = supabase
       .from("recibos")
       .select("id, contrato_id, periodo, tipo, total, estado, fecha_emision, fecha_vencimiento")
       .eq("estado", "pendiente")
-      .eq("periodo", periodo)
-      .order("created_at")
+      .eq("tipo", tipo)
+      .order("periodo", { ascending: false })
       .range(offset, offset + limit - 1);
 
+    // Filtrar por periodo solo si se especifica
+    if (periodoParam) query = query.eq("periodo", periodoParam);
+
+    const { data: recibosData, error } = await query;
+
     if (error) return apiError(error.message, 500);
-    if (!recibosData?.length) return apiOk({ recibos: [], total: 0 });
+    if (!recibosData?.length) {
+      return apiOk({
+        recibos: [],
+        total: 0,
+        ...(periodoParam ? { periodo: periodoParam } : { nota: "Sin periodo especificado — se muestran todos los periodos." }),
+      });
+    }
 
     const contratoIds = [...new Set(recibosData.map((r: any) => r.contrato_id))];
 
-    // Enriquecer con contrato + ciudadano
     const { data: contratos } = await supabase
       .from("contratos")
       .select("id, numero_contrato, direccion_suministro, citizen_id")
@@ -73,6 +82,7 @@ export async function GET(request: NextRequest) {
         socio_email:          citizen?.email    ?? null,
         direccion_suministro: contrato?.direccion_suministro ?? null,
         periodo:              r.periodo,
+        periodo_label:        periodoLabel(r.periodo),
         tipo:                 r.tipo,
         total:                Number(r.total),
         estado:               r.estado,
@@ -81,8 +91,18 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return apiOk({ recibos, total: recibos.length, periodo });
+    return apiOk({
+      recibos,
+      total: recibos.length,
+      ...(periodoParam ? { periodo: periodoParam } : {}),
+    });
   } catch (e: any) {
     return apiError(e.message ?? "Error interno", 500);
   }
+}
+
+function periodoLabel(periodo: string): string {
+  return new Date(periodo + "T00:00:00")
+    .toLocaleDateString("es-MX", { month: "long", year: "numeric" })
+    .toUpperCase();
 }

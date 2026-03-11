@@ -29,7 +29,14 @@
       "Bash(find \"D:/Proyectos personales/hydra1.0/db/schema\" -type f -name \"*.ts\" | xargs grep -l \"citizen\\\\|socio\\\\|contrato\\\\|perfil\" 2>/dev/null)",
       "Bash(wc:*)",
       "Bash(supabase:*)",
-      "Bash(PGPASSWORD=Ontheroad27 psql:*)"
+      "Bash(PGPASSWORD=Ontheroad27 psql:*)",
+      "mcp__notion__notion-search",
+      "mcp__notion__notion-create-pages",
+      "mcp__notion__notion-fetch",
+      "mcp__notion__notion-update-page",
+      "Bash(xargs grep:*)",
+      "Bash(npm run:*)",
+      "mcp__supabase__apply_migration"
     ]
   },
   "enableAllProjectMcpServers": true,

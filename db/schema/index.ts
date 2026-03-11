@@ -5,3 +5,4 @@ export * from './lecturas';
 export * from './recibos';
 export * from './cooperacion-socios';
 export * from './cortes-caja';
+export * from './cargos-pendientes';

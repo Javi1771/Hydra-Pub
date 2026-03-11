@@ -131,9 +131,10 @@ function TimeBlockPicker({
 interface Props {
   open: boolean;
   onClose: () => void;
+  onSuccess?: (creados: number) => void;
 }
 
-export default function GenerarPDFModal({ open, onClose }: Props) {
+export default function GenerarPDFModal({ open, onClose, onSuccess }: Props) {
   const [periodo, setPeriodo]                 = useState(periodoActual);
   const [periodoInicioISO, setPeriodoInicioISO] = useState("");
   const [periodoFinISO, setPeriodoFinISO]       = useState("");
@@ -147,9 +148,27 @@ export default function GenerarPDFModal({ open, onClose }: Props) {
 
   if (!open) return null;
 
+  const hoyISO = new Date().toISOString().slice(0, 10);
+
+  /** Día siguiente a una fecha ISO */
+  function diaSiguiente(iso: string): string {
+    if (!iso) return hoyISO;
+    const [y, m, d] = iso.split("-").map(Number);
+    const next = new Date(y, m - 1, d + 1);
+    return next.toISOString().slice(0, 10);
+  }
+
   function handleGenerar() {
     if (!periodoInicioISO || !periodoFinISO || !fechaPago1ISO || !horarios1 || !fechaPago2ISO || !horarios2) {
       setError("Completa todos los campos antes de generar.");
+      return;
+    }
+    if (periodoInicioISO < hoyISO) {
+      setError("La fecha de inicio de pago no puede ser anterior a hoy.");
+      return;
+    }
+    if (periodoFinISO <= periodoInicioISO) {
+      setError("La fecha límite de pago debe ser posterior a la fecha de inicio.");
       return;
     }
     setError(null);
@@ -167,13 +186,7 @@ export default function GenerarPDFModal({ open, onClose }: Props) {
     startTransition(async () => {
       try {
         // Paso 1: Crear registros en BD para contratos sin recibo en el periodo
-        const genResult = await generarRecibosDelPeriodo(periodo);
-        if (genResult.creados > 0) {
-          setInfoMsg(
-            `Se crearon ${genResult.creados} recibos nuevos. ` +
-            `(${genResult.existentes} ya existían)`
-          );
-        }
+        const genResult = await generarRecibosDelPeriodo(periodo, periodoInicioISO, periodoFinISO);
 
         // Paso 2: Generar PDF masivo con TODOS los recibos del periodo
         const recibos = await obtenerDatosParaPDF(periodo);
@@ -182,6 +195,7 @@ export default function GenerarPDFModal({ open, onClose }: Props) {
           return;
         }
         await generarRecibosPDF(recibos, config);
+        onSuccess?.(genResult.creados);
         onClose();
       } catch (e: any) {
         setError(e?.message ?? "Error al generar el PDF.");
@@ -233,18 +247,24 @@ export default function GenerarPDFModal({ open, onClose }: Props) {
               </label>
               <DatePicker
                 value={periodoInicioISO}
-                onChange={setPeriodoInicioISO}
+                onChange={(v) => {
+                  setPeriodoInicioISO(v);
+                  // Si el límite ya elegido queda inválido, limpiarlo
+                  if (periodoFinISO && periodoFinISO <= v) setPeriodoFinISO("");
+                }}
                 placeholder="Fecha inicio"
+                minDate={hoyISO}
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Fin del periodo de pago
+                Límite de pago
               </label>
               <DatePicker
                 value={periodoFinISO}
                 onChange={setPeriodoFinISO}
-                placeholder="Fecha fin"
+                placeholder="Fecha límite"
+                minDate={periodoInicioISO ? diaSiguiente(periodoInicioISO) : hoyISO}
               />
             </div>
           </div>

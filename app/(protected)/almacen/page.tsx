@@ -381,7 +381,7 @@ export default function AlmacenPage() {
                             {/* Categoría */}
                             <td className="px-4 py-3">
                               <span className={`inline-block rounded-lg px-2.5 py-0.5 text-xs font-medium ${CATEGORIA_COLORS[m.categoria]}`}>
-                                {CATEGORIA_LABELS[m.categoria]}
+                                {CATEGORIA_LABELS[m.categoria]} 
                               </span>
                             </td>
 

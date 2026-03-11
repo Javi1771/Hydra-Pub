@@ -42,6 +42,7 @@ export async function obtenerRecibos(
       *,
       detalle_recibo ( * )
     `)
+    .eq("tipo", "agua")
     .order("created_at", { ascending: false })
     .limit(200);
 
@@ -128,18 +129,21 @@ export async function obtenerEstadisticasRecibos(
         .from("recibos")
         .select("*", { count: "exact", head: true })
         .eq("periodo", periodoFiltro)
+        .eq("tipo", "agua")
         .eq("estado", "pendiente"),
 
       supabase
         .from("recibos")
         .select("*", { count: "exact", head: true })
         .eq("periodo", periodoFiltro)
+        .eq("tipo", "agua")
         .eq("estado", "pagado"),
 
       supabase
         .from("recibos")
         .select("total")
-        .eq("periodo", periodoFiltro),
+        .eq("periodo", periodoFiltro)
+        .eq("tipo", "agua"),
     ]);
 
   const total_mes = (totalesData ?? []).reduce(
@@ -177,7 +181,9 @@ export interface GenerarRecibosResult {
  * Todas las consultas a la BD se hacen en bloque (no por contrato) para eficiencia.
  */
 export async function generarRecibosDelPeriodo(
-  periodo: string
+  periodo: string,
+  fechaInicioPago?: string,
+  fechaLimitePago?: string,
 ): Promise<GenerarRecibosResult> {
   if (!periodo) return { success: false, creados: 0, existentes: 0, error: "Periodo requerido." };
 
@@ -194,7 +200,7 @@ export async function generarRecibosDelPeriodo(
 
   // 1. Contratos activos + recibos ya existentes para este periodo
   const [{ data: contratos }, { data: recibosExistentes }] = await Promise.all([
-    supabase.from("contratos").select("id").eq("estado", "activo"),
+    supabase.from("contratos").select("id, citizen_id").eq("estado", "activo"),
     supabase.from("recibos").select("contrato_id").eq("periodo", periodo).eq("tipo", "agua"),
   ]);
 
@@ -207,6 +213,15 @@ export async function generarRecibosDelPeriodo(
 
   const sinReciboIds = sinRecibo.map((c: any) => c.id as string);
 
+  // Mapa contrato → citizen_id (necesario para cargos_pendientes)
+  const contratoCitizenMap: Record<string, string> = {};
+  (contratos ?? []).forEach((c: any) => {
+    if (c.citizen_id) contratoCitizenMap[c.id] = c.citizen_id;
+  });
+  const ciudadanosConSinRecibo = [
+    ...new Set(sinReciboIds.map(id => contratoCitizenMap[id]).filter(Boolean)),
+  ] as string[];
+
   // 2. Consultas en bloque
   const [
     { data: medidoresData },
@@ -215,6 +230,7 @@ export async function generarRecibosDelPeriodo(
     { data: conceptoMoraArr },
     { data: recibosAnteriores },
     { data: coopsRows },
+    { data: cargosPendientesRows },
   ] = await Promise.all([
     supabase.from("medidores")
       .select("id, contrato_id, numero_serie")
@@ -251,6 +267,14 @@ export async function generarRecibosDelPeriodo(
       .neq("estado", "completado")
       .gte("fecha_fin", hoy)
       .in("contrato_id", sinReciboIds),
+
+    // Multas por falta a asamblea pendientes de cobro
+    ciudadanosConSinRecibo.length > 0
+      ? supabase.from("cargos_pendientes")
+          .select("id, citizen_id, monto, descripcion")
+          .eq("estado", "pendiente")
+          .in("citizen_id", ciudadanosConSinRecibo)
+      : Promise.resolve({ data: [] }),
   ]);
 
   // 3. Construir mapas auxiliares
@@ -289,6 +313,13 @@ export async function generarRecibosDelPeriodo(
 
   if (!conLectura.length) return { success: true, creados: 0, existentes: existentesSet.size };
 
+  // Cargos pendientes (multas por asamblea) por citizen_id
+  const cargosByCitizen: Record<string, any[]> = {};
+  (cargosPendientesRows ?? []).forEach((cp: any) => {
+    if (!cargosByCitizen[cp.citizen_id]) cargosByCitizen[cp.citizen_id] = [];
+    cargosByCitizen[cp.citizen_id].push(cp);
+  });
+
   // Cooperaciones pequeñas (precio < 1000) con saldo pendiente, por contrato
   const coopsByContrato: Record<string, any[]> = {};
   (coopsRows ?? [])
@@ -312,6 +343,7 @@ export async function generarRecibosDelPeriodo(
     precio_unitario_aplicado: number;
     cantidad: number;
     subtotal: number;
+    cargo_pendiente_id?: string | null;
   };
 
   // 5. Procesar cada contrato que tiene lectura en el periodo
@@ -399,23 +431,44 @@ export async function generarRecibosDelPeriodo(
       total += Number(cf.precio);
     }
 
-    // e) Insertar recibo
+    // e) Multas por falta a asamblea (cargos_pendientes del ciudadano)
+    const citizenId = contratoCitizenMap[contratoId];
+    const cargosDelCiudadano = citizenId ? (cargosByCitizen[citizenId] ?? []) : [];
+    for (const cargo of cargosDelCiudadano) {
+      const monto = Number(cargo.monto);
+      lineas.push({
+        concepto_id:              null,
+        concepto_clave:           "CARGO-ASAMBLEA",
+        concepto_descripcion:     cargo.descripcion ?? "Multa por falta a asamblea",
+        tipo_concepto:            "multa",
+        precio_unitario_aplicado: monto,
+        cantidad:                 1,
+        subtotal:                 monto,
+        cargo_pendiente_id:       cargo.id,
+      });
+      total += monto;
+    }
+
+    // f) Insertar recibo
     const { data: recibo, error: reciboErr } = await supabase
       .from("recibos")
       .insert({
-        contrato_id: contratoId,
-        lectura_id:  lectura?.id ?? null,
+        contrato_id:       contratoId,
+        lectura_id:        lectura?.id ?? null,
         periodo,
-        tipo:        "agua",
-        total:       Math.round(total * 100) / 100,
-        estado:      "pendiente",
+        tipo:              "agua",
+        total:             Math.round(total * 100) / 100,
+        estado:            "pendiente",
+        fecha_inicio_pago: fechaInicioPago ?? null,
+        fecha_vencimiento: fechaLimitePago ?? null,
       })
       .select("id")
       .single();
 
     if (reciboErr || !recibo) continue;
 
-    // f) Insertar detalle (precios congelados — HYD-19)
+    // g) Insertar detalle (precios congelados — HYD-19)
+    //    cargo_pendiente_id vincula la multa para marcarla pagada al cobrar
     if (lineas.length > 0) {
       await supabase.from("detalle_recibo").insert(
         lineas.map((l) => ({
@@ -427,11 +480,12 @@ export async function generarRecibosDelPeriodo(
           precio_unitario_aplicado: l.precio_unitario_aplicado,
           cantidad:                 l.cantidad,
           subtotal:                 l.subtotal,
+          cargo_pendiente_id:       l.cargo_pendiente_id ?? null,
         }))
       );
     }
 
-    // g) Actualizar monto_facturado en cooperacion_socios
+    // h) Actualizar monto_facturado en cooperacion_socios
     for (const upd of coopsActualizadas) {
       await supabase
         .from("cooperacion_socios")
@@ -488,7 +542,6 @@ export async function marcarReciboPagado(
   );
 
   for (const linea of lineasCoop) {
-    // Buscar el registro cooperacion_socios correspondiente
     const { data: coopSocio } = await supabase
       .from("cooperacion_socios")
       .select("id, monto_total, monto_pagado")
@@ -507,6 +560,18 @@ export async function marcarReciboPagado(
       .from("cooperacion_socios")
       .update({ monto_pagado: nuevoPagado, estado: nuevoEstado })
       .eq("id", coopSocio.id);
+  }
+
+  // Marcar cargos_pendientes (multas por asamblea) incluidos en este recibo
+  const cargoIds = (recibo.detalle_recibo ?? [])
+    .map((d: any) => d.cargo_pendiente_id)
+    .filter(Boolean) as string[];
+
+  if (cargoIds.length > 0) {
+    await supabase
+      .from("cargos_pendientes")
+      .update({ estado: "pagado" })
+      .in("id", cargoIds);
   }
 
   return { success: true };

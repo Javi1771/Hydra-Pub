@@ -52,6 +52,12 @@ const navItems = [
     icon: "inventory_2",
     isNew: true,
   },
+  {
+    label: "API Tester",
+    href: "/api-tester",
+    icon: "api",
+    isNew: true,
+  },
 ];
 
 export function SidebarNav({ collapsed = false }: { collapsed?: boolean }) {

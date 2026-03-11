@@ -56,6 +56,12 @@ export interface DatePickerProps {
   /** Called when calendar closes (blur equivalent) */
   onBlur?: () => void;
   error?: string;
+  /** Earliest selectable date (ISO). Default: 1900-01-01 */
+  minDate?: string;
+  /** Latest selectable date (ISO). Default: today */
+  maxDate?: string;
+  /** Earliest year for the year dropdown. Default: 1900 */
+  minYear?: number;
 }
 
 // ─── Component ─────────────────────────────────────────────────────────────────
@@ -72,23 +78,25 @@ export function DatePicker({
   className,
   onBlur,
   error,
+  minDate,
+  maxDate,
+  minYear = 1900,
 }: DatePickerProps) {
   const isControlled = value !== undefined;
   const [internalValue, setInternalValue] = useState<string>(defaultValue ?? "");
   const currentISO = isControlled ? (value ?? "") : internalValue;
 
-  const parsed = parseISO(currentISO);
-  const today = new Date();
+  const parsed     = parseISO(currentISO);
+  const today      = new Date();
+  const maxParsed  = parseISO(maxDate ?? "") ?? new Date(today.getFullYear() + 10, 11, 31);
+  const minParsed  = parseISO(minDate ?? "") ?? new Date(minYear, 0, 1);
+  const maxYearVal = maxParsed.getFullYear();
 
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
-  const [viewYear, setViewYear] = useState(
-    parsed?.getFullYear() ?? today.getFullYear()
-  );
-  const [viewMonth, setViewMonth] = useState(
-    parsed?.getMonth() ?? today.getMonth()
-  );
+  const [viewYear, setViewYear]   = useState(parsed?.getFullYear() ?? today.getFullYear());
+  const [viewMonth, setViewMonth] = useState(parsed?.getMonth()    ?? today.getMonth());
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Mount guard for SSR-safe portal
@@ -97,13 +105,13 @@ export function DatePicker({
   function openCalendar() {
     if (disabled) return;
     if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
+      const rect       = triggerRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
-      const showAbove = spaceBelow < 340;
+      const showAbove  = spaceBelow < 340;
       setPopoverStyle({
         position: "fixed",
-        left: rect.left,
-        width: Math.max(rect.width, 288),
+        left:  rect.left,
+        width: Math.max(rect.width, 300),
         zIndex: 9999,
         ...(showAbove
           ? { bottom: window.innerHeight - rect.top + 6 }
@@ -124,11 +132,19 @@ export function DatePicker({
 
   // ── Calendar data ──────────────────────────────────────────────────────────
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const firstDay = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sunday
+  const firstDay    = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sunday
+
+  function isDayDisabled(day: number): boolean {
+    const d = new Date(viewYear, viewMonth, day);
+    if (d > maxParsed) return true;
+    if (d < minParsed) return true;
+    return false;
+  }
 
   function handleSelect(day: number) {
+    if (isDayDisabled(day)) return;
     const date = new Date(viewYear, viewMonth, day);
-    const iso = toISO(date);
+    const iso  = toISO(date);
     if (!isControlled) setInternalValue(iso);
     onChange?.(iso);
     closeCalendar();
@@ -155,7 +171,17 @@ export function DatePicker({
     viewMonth === parsed.getMonth() &&
     viewYear === parsed.getFullYear();
 
-  // ── Popover (rendered via portal to escape overflow:hidden) ───────────────
+  // Prevent navigating to months fully outside range
+  const canGoPrev = new Date(viewYear, viewMonth - 1, 1) >= new Date(minParsed.getFullYear(), minParsed.getMonth(), 1);
+  const canGoNext = new Date(viewYear, viewMonth + 1, 1) <= new Date(maxParsed.getFullYear(), maxParsed.getMonth(), 1);
+
+  // Year range for the select dropdown
+  const years = Array.from(
+    { length: maxYearVal - minYear + 1 },
+    (_, i) => maxYearVal - i   // descending: most recent first
+  );
+
+  // ── Popover ────────────────────────────────────────────────────────────────
   const popoverContent = open && mounted
     ? createPortal(
         <>
@@ -170,24 +196,49 @@ export function DatePicker({
             style={popoverStyle}
             className="rounded-xl border shadow-2xl border-slate-200 bg-white dark:border-white/10 dark:bg-[#1a2332]"
           >
-            {/* Month/year header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/5">
+            {/* ── Month / Year header with dropdowns ── */}
+            <div
+              className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-100 dark:border-white/5"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              {/* Prev month */}
               <button
                 type="button"
-                onMouseDown={(e) => e.stopPropagation()}
                 onClick={prevMonth}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors"
+                disabled={!canGoPrev}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
               >
                 <span className="material-symbols-outlined text-[18px]">chevron_left</span>
               </button>
-              <span className="text-sm font-semibold text-slate-800 dark:text-white capitalize">
-                {MESES[viewMonth]} {viewYear}
-              </span>
+
+              {/* Month selector */}
+              <select
+                value={viewMonth}
+                onChange={(e) => setViewMonth(Number(e.target.value))}
+                className="flex-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a2332] text-sm font-medium text-slate-800 dark:text-white px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-cyan-400"
+              >
+                {MESES.map((m, i) => (
+                  <option key={m} value={i}>{m}</option>
+                ))}
+              </select>
+
+              {/* Year selector */}
+              <select
+                value={viewYear}
+                onChange={(e) => setViewYear(Number(e.target.value))}
+                className="w-24 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a2332] text-sm font-medium text-slate-800 dark:text-white px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-cyan-400"
+              >
+                {years.map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+
+              {/* Next month */}
               <button
                 type="button"
-                onMouseDown={(e) => e.stopPropagation()}
                 onClick={nextMonth}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors"
+                disabled={!canGoNext}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
               >
                 <span className="material-symbols-outlined text-[18px]">chevron_right</span>
               </button>
@@ -211,18 +262,22 @@ export function DatePicker({
                 <div key={`e-${i}`} />
               ))}
               {Array.from({ length: daysInMonth }, (_, i) => {
-                const day = i + 1;
+                const day      = i + 1;
                 const selected = isSelected(day);
                 const todayDay = isToday(day);
+                const disabled = isDayDisabled(day);
                 return (
                   <button
                     key={day}
                     type="button"
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={() => handleSelect(day)}
+                    disabled={disabled}
                     className={cn(
                       "relative h-8 w-full rounded-lg text-sm font-medium transition-colors",
-                      selected
+                      disabled
+                        ? "text-slate-300 dark:text-slate-600 cursor-not-allowed"
+                        : selected
                         ? "bg-cyan-500 text-white hover:bg-cyan-600"
                         : todayDay
                         ? "text-cyan-500 dark:text-cyan-400 hover:bg-slate-100 dark:hover:bg-white/5"
@@ -230,7 +285,7 @@ export function DatePicker({
                     )}
                   >
                     {day}
-                    {todayDay && !selected && (
+                    {todayDay && !selected && !disabled && (
                       <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-cyan-500" />
                     )}
                   </button>
@@ -265,7 +320,7 @@ export function DatePicker({
           "focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30",
           "disabled:cursor-not-allowed disabled:opacity-50 transition-colors",
           error && "border-red-400 focus:border-red-400 focus:ring-red-400/30",
-          open && "border-cyan-400 ring-1 ring-cyan-400/30",
+          open  && "border-cyan-400 ring-1 ring-cyan-400/30",
         )}
       >
         <span className={parsed

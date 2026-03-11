@@ -9,6 +9,7 @@ export interface ResumenPagos {
   transferencia: { count: number; total: number };
   tarjeta:       { count: number; total: number };
   externo:       { count: number; total: number };
+  multas:        { count: number; total: number };
   total_banco:   number;
   total_general: number;
 }
@@ -35,6 +36,7 @@ export async function obtenerResumenPagos(
     transferencia: { ...empty },
     tarjeta:       { ...empty },
     externo:       { ...empty },
+    multas:        { ...empty },
     total_banco:   0,
     total_general: 0,
   };
@@ -53,7 +55,7 @@ export async function obtenerResumenPagos(
 
   const { data, error } = await supabase
     .from("recibos")
-    .select("metodo_pago, total")
+    .select("id, metodo_pago, total")
     .eq("estado", "pagado")
     .gte("pagado_en", inicioMes + "T00:00:00")
     .lt("pagado_en", finMes + "T00:00:00");
@@ -65,6 +67,7 @@ export async function obtenerResumenPagos(
     transferencia: { count: 0, total: 0 },
     tarjeta:       { count: 0, total: 0 },
     externo:       { count: 0, total: 0 },
+    multas:        { count: 0, total: 0 },
     total_banco:   0,
     total_general: 0,
   };
@@ -89,11 +92,27 @@ export async function obtenerResumenPagos(
     }
   }
 
+  // Multas de asamblea cobradas en recibos del periodo
+  const reciboIds = (data as any[]).map((r) => r.id) as string[];
+  if (reciboIds.length > 0) {
+    const { data: multasData } = await supabase
+      .from("detalle_recibo")
+      .select("subtotal")
+      .in("recibo_id", reciboIds)
+      .eq("tipo_concepto", "multa");
+
+    if (multasData?.length) {
+      result.multas.count = multasData.length;
+      result.multas.total = multasData.reduce((sum, m: any) => sum + Number(m.subtotal ?? 0), 0);
+    }
+  }
+
   // Redondear totales
   result.efectivo.total      = Math.round(result.efectivo.total      * 100) / 100;
   result.transferencia.total = Math.round(result.transferencia.total * 100) / 100;
   result.tarjeta.total       = Math.round(result.tarjeta.total       * 100) / 100;
   result.externo.total       = Math.round(result.externo.total       * 100) / 100;
+  result.multas.total        = Math.round(result.multas.total        * 100) / 100;
 
   result.total_banco   = Math.round(
     (result.transferencia.total + result.tarjeta.total + result.externo.total) * 100

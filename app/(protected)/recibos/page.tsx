@@ -295,6 +295,7 @@ export default function RecibosPage() {
       <GenerarPDFModal
         open={generandoPDF}
         onClose={() => setGenerandoPDF(false)}
+        onSuccess={() => reload()}
       />
     </>
   );
@@ -325,11 +326,22 @@ function DetalleReciboTable({ lineas }: { lineas: ReciboConSocio["detalle_recibo
     return <p className="text-sm text-slate-400 italic">Sin líneas de detalle.</p>;
   }
 
+  const total = lineas.reduce((sum, l) => sum + Number(l.subtotal), 0);
+  const tieneMultas = lineas.some((l) => l.tipo_concepto === "multa");
+
   return (
     <div>
-      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-        Detalle del recibo
-      </p>
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+          Detalle del recibo
+        </p>
+        {tieneMultas && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">
+            <span className="material-symbols-outlined text-[13px]">warning</span>
+            Incluye multa por inasistencia a asamblea
+          </span>
+        )}
+      </div>
       <table className="w-full text-xs">
         <thead>
           <tr className="text-slate-400">
@@ -341,16 +353,41 @@ function DetalleReciboTable({ lineas }: { lineas: ReciboConSocio["detalle_recibo
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {lineas.map((l) => (
-            <tr key={l.id} className="text-slate-700 dark:text-slate-300">
-              <td className="py-1.5 pr-4 font-mono text-slate-500">{l.concepto_clave}</td>
-              <td className="py-1.5 pr-4">{l.concepto_descripcion}</td>
-              <td className="py-1.5 pr-4 text-right font-mono">{formatMXN(l.precio_unitario_aplicado)}</td>
-              <td className="py-1.5 pr-4 text-right font-mono">{Number(l.cantidad).toFixed(2)}</td>
-              <td className="py-1.5 text-right font-mono font-medium">{formatMXN(l.subtotal)}</td>
-            </tr>
-          ))}
+          {lineas.map((l) => {
+            const esMulta = l.tipo_concepto === "multa";
+            return (
+              <tr
+                key={l.id}
+                className={esMulta
+                  ? "bg-red-50 dark:bg-red-900/10 text-red-800 dark:text-red-300"
+                  : "text-slate-700 dark:text-slate-300"}
+              >
+                <td className={`py-1.5 pr-4 font-mono ${esMulta ? "text-red-600 dark:text-red-400" : "text-slate-500"}`}>
+                  {l.concepto_clave}
+                </td>
+                <td className="py-1.5 pr-4 flex items-center gap-1.5">
+                  {esMulta && <span className="material-symbols-outlined text-[13px] text-red-500">gavel</span>}
+                  {l.concepto_descripcion}
+                </td>
+                <td className="py-1.5 pr-4 text-right font-mono">{formatMXN(l.precio_unitario_aplicado)}</td>
+                <td className="py-1.5 pr-4 text-right font-mono">{Number(l.cantidad).toFixed(2)}</td>
+                <td className={`py-1.5 text-right font-mono font-medium ${esMulta ? "text-red-700 dark:text-red-300" : ""}`}>
+                  {formatMXN(l.subtotal)}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-slate-200 dark:border-slate-700">
+            <td colSpan={4} className="pt-2 pr-4 text-right text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Total
+            </td>
+            <td className="pt-2 text-right font-mono font-bold text-slate-900 dark:text-white text-sm">
+              {formatMXN(String(total))}
+            </td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   );
