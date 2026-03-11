@@ -50,7 +50,9 @@
       "mcp__supabase__apply_migration",
       "Bash(node:*)",
       "Bash(python:*)",
-      "Bash(rm:*)"
+      "Bash(rm:*)",
+      "Bash(cd \"D:/Proyectos personales/hydra1.0\" && npx eslint \"app/\\(protected\\)/recibos/actions.ts\" --format compact 2>&1)",
+      "Bash(cd \"D:/Proyectos personales/hydra1.0\" && npx next lint --file \"app/\\(protected\\)/recibos/actions.ts\" 2>&1)"
     ]
   },
   "enableAllProjectMcpServers": true,

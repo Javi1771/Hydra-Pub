@@ -10,6 +10,12 @@ const navItems = [
     icon: "dashboard",
   },
   {
+    label: "Asambleas",
+    href: "/asambleas",
+    icon: "groups",
+    isNew: true,
+  },
+  {
     label: "Registro de Socios",
     href: "/registro-socios",
     icon: "group",
@@ -56,12 +62,6 @@ const navItems = [
     label: "API Tester",
     href: "/api-tester",
     icon: "api",
-  },
-  {
-    label: "Asambleas",
-    href: "/asambleas",
-    icon: "groups",
-    isNew: true,
   },
 ];
 
