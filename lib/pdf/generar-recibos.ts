@@ -10,6 +10,7 @@
  */
 
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import QRCode from "qrcode";
 import type { DatosPDFRecibo, ConfigPagoPDF } from "@/types/finance";
 
 // ─── Configuración de campos ──────────────────────────────────────────────────
@@ -198,9 +199,25 @@ export async function generarRecibosPDF(
       horarios2:       config.horarios2,
     };
 
+    // Generar QR con el recibo_id para escanear en caja
+    const qrDataUrl = await QRCode.toDataURL(recibo.recibo_id, {
+      width: 120,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#000000", light: "#FFFFFF" },
+    });
+    const qrBase64 = qrDataUrl.replace(/^data:image\/png;base64,/, "");
+    const qrBytes  = Uint8Array.from(atob(qrBase64), (c) => c.charCodeAt(0));
+
     // Copiar la página de la plantilla al documento final
     const plantillaPDF  = await PDFDocument.load(plantillaBytes);
     const [pagina]      = await pdfFinal.copyPages(plantillaPDF, [0]);
+
+    // Insertar QR en ambos lados del recibo (izquierdo=copia socio, derecho=talón)
+    const qrImg  = await pdfFinal.embedPng(qrBytes);
+    const qrSize = 58;
+    pagina.drawImage(qrImg, { x: 38,  y: 472, width: qrSize, height: qrSize });
+    pagina.drawImage(qrImg, { x: 325, y: 472, width: qrSize, height: qrSize });
 
     // Dibujar cada campo
     for (const campo of CAMPOS) {

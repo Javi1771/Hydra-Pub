@@ -44,16 +44,24 @@ export async function POST(
   try {
     const supabase = createAdminClient();
 
-    // Obtener el recibo con sus detalles
+    // Obtener el recibo (sin join anidado)
     const { data: recibo, error: fetchError } = await supabase
       .from("recibos")
-      .select("*, detalle_recibo(*)")
+      .select("id, contrato_id, estado, total, tipo")
       .eq("id", recibo_id)
       .single();
 
     if (fetchError || !recibo) return apiError("Recibo no encontrado.", 404);
-    if (recibo.estado === "pagado")   return apiError("El recibo ya está pagado.");
+    if (recibo.estado === "pagado")    return apiError("El recibo ya está pagado.");
     if (recibo.estado === "cancelado") return apiError("El recibo está cancelado.");
+
+    // Obtener líneas de detalle en query independiente
+    const { data: lineas } = await supabase
+      .from("detalle_recibo")
+      .select("concepto_id, tipo_concepto, subtotal, cargo_pendiente_id")
+      .eq("recibo_id", recibo_id);
+
+    const lineasData = lineas ?? [];
 
     const ahora = new Date().toISOString();
 
@@ -71,10 +79,9 @@ export async function POST(
     if (updateError) return apiError(updateError.message, 500);
 
     // Actualizar monto_pagado en cooperacion_socios para líneas de cooperación
-    const lineasCoop = (recibo.detalle_recibo ?? []).filter(
-      (d: any) => d.tipo_concepto === "cooperacion" && d.concepto_id
-    );
-    for (const linea of lineasCoop) {
+    for (const linea of lineasData.filter(
+      (d) => d.tipo_concepto === "cooperacion" && d.concepto_id
+    ) as { concepto_id: string; subtotal: string }[]) {
       const { data: cs } = await supabase
         .from("cooperacion_socios")
         .select("id, monto_total, monto_pagado")
@@ -91,9 +98,10 @@ export async function POST(
         .eq("id", cs.id);
     }
 
-    // Marcar cargos_pendientes (multas por asamblea) incluidos en este recibo
-    const cargoIds = (recibo.detalle_recibo ?? [])
-      .map((d: any) => d.cargo_pendiente_id)
+    // Marcar cargos_pendientes (multas por asamblea) como pagados
+    // updated_at se actualiza automáticamente por el trigger set_updated_at_cargos
+    const cargoIds = lineasData
+      .map((d) => d.cargo_pendiente_id)
       .filter(Boolean) as string[];
 
     if (cargoIds.length > 0) {

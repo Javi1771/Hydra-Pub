@@ -370,9 +370,85 @@ export async function registrarContrato(
       return { success: false, error: `Error al registrar medidor: ${medidorError.message}` };
     }
 
+    // Asignar todas las cooperaciones activas al nuevo contrato
+    await asignarCooperacionesANuevoContrato(supabase, contrato.id);
+
     return { success: true, numero_contrato };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Error desconocido";
     return { success: false, error: message };
+  }
+}
+
+// ─── Helper: asignar cooperaciones activas a un contrato recién creado ─────────
+
+async function asignarCooperacionesANuevoContrato(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  contratoId: string
+): Promise<void> {
+  const { data: cooperaciones } = await supabase
+    .from("conceptos_cargo")
+    .select("id, clave, descripcion, precio, duracion_meses, fecha_inicio_cobro")
+    .eq("tipo", "cooperacion")
+    .eq("activo", true);
+
+  if (!cooperaciones?.length) return;
+
+  const hoy     = new Date().toISOString().slice(0, 10);
+  const periodo = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+    .toISOString()
+    .slice(0, 10);
+
+  for (const cc of cooperaciones as {
+    id: string; clave: string; descripcion: string;
+    precio: string; duracion_meses: number | null; fecha_inicio_cobro: string | null;
+  }[]) {
+    const precio      = Number(cc.precio);
+    const duracion    = cc.duracion_meses ?? 1;
+    const cuota       = Math.round((precio / duracion) * 100) / 100;
+    const fechaInicio = cc.fecha_inicio_cobro ?? hoy;
+    const fechaFin    = new Date(fechaInicio);
+    fechaFin.setMonth(fechaFin.getMonth() + duracion);
+
+    const { error } = await supabase.from("cooperacion_socios").insert({
+      concepto_id:   cc.id,
+      contrato_id:   contratoId,
+      monto_total:   precio,
+      cuota_mensual: cuota,
+      fecha_inicio:  fechaInicio,
+      fecha_fin:     fechaFin.toISOString().slice(0, 10),
+      estado:        "pendiente",
+    });
+
+    // Si ya existe (23505 = unique_violation), simplemente continuamos
+    if (error && !error.message.includes("duplicate") && !error.code?.includes("23505")) continue;
+
+    // Para cooperaciones grandes (>=1000): crear recibo pendiente independiente
+    if (precio >= 1000) {
+      const { data: recibo } = await supabase
+        .from("recibos")
+        .insert({
+          contrato_id: contratoId,
+          periodo,
+          tipo:        "cooperacion",
+          total:       precio,
+          estado:      "pendiente",
+        })
+        .select("id")
+        .single();
+
+      if (recibo) {
+        await supabase.from("detalle_recibo").insert({
+          recibo_id:                recibo.id,
+          concepto_id:              cc.id,
+          concepto_clave:           cc.clave,
+          concepto_descripcion:     cc.descripcion,
+          tipo_concepto:            "cooperacion",
+          precio_unitario_aplicado: precio,
+          cantidad:                 1,
+          subtotal:                 precio,
+        });
+      }
+    }
   }
 }

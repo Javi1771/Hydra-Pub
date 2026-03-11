@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,8 @@ import CobrarReciboModal   from "./cobrar-recibo-modal";
 import GenerarPDFModal     from "./generar-pdf-modal";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const ESTADO_COLORS: Record<EstadoRecibo, string> = {
   pendiente: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
@@ -52,10 +54,20 @@ export default function RecibosPage() {
   const [cobrando, setCobrando]           = useState<ReciboConSocio | null>(null);
   const [generandoPDF, setGenerandoPDF]   = useState(false);
 
+  // Ref to access busqueda inside the stable useData fetcher
+  const busquedaRef = useRef(busqueda);
+  busquedaRef.current = busqueda;
+
   const { data: { recibos, stats }, loading, reload } = useData(
     async () => {
+      const b = busquedaRef.current.trim();
+      const esUUID = UUID_REGEX.test(b);
       const [r, s] = await Promise.all([
-        obtenerRecibos({ periodo, estado: estadoFiltro || undefined }),
+        obtenerRecibos({
+          periodo,
+          estado: estadoFiltro || undefined,
+          busqueda: esUUID ? b : undefined, // UUID bypasses period/estado on server
+        }),
         obtenerEstadisticasRecibos(periodo),
       ]);
       return { recibos: r, stats: s };
@@ -73,10 +85,20 @@ export default function RecibosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodo, estadoFiltro]);
 
+  // Re-fetch solo cuando busqueda es un UUID (escaneo QR)
+  useEffect(() => {
+    if (UUID_REGEX.test(busqueda.trim())) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busqueda]);
+
   const recibosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return recibos;
-    return recibos.filter((r) => r.socio_nombre.toLowerCase().includes(q));
+    if (!q || UUID_REGEX.test(busqueda.trim())) return recibos; // UUID ya filtrado en servidor
+    return recibos.filter((r) =>
+      r.socio_nombre.toLowerCase().includes(q) ||
+      (r.socio_curp     ?? "").toLowerCase().includes(q) ||
+      (r.numero_medidor ?? "").toLowerCase().includes(q)
+    );
   }, [recibos, busqueda]);
 
   const handlePagoSuccess = useCallback(() => {
@@ -183,7 +205,7 @@ export default function RecibosPage() {
             <div className="flex-1 min-w-[200px]">
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Buscar socio</label>
               <Input
-                placeholder="Nombre del socio..."
+                placeholder="Nombre, CURP, medidor o escanea QR..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 className="w-full"
