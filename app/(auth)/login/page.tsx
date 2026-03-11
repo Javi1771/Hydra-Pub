@@ -258,11 +258,11 @@ export default function LoginPage() {
         <div className="space-y-2 text-center">
           <p className={`${outfit.className} text-2xl font-semibold tracking-wide`}
             style={{ color: 'rgba(255,255,255,.93)' }}>
-            Gestión de Condominios
+            Gestión de Pozo Comunitario
           </p>
           <p className="text-[.875rem] leading-relaxed"
             style={{ color: 'rgba(255,255,255,.45)' }}>
-            Administra tu comunidad de manera<br />inteligente y eficiente
+            Control integral de socios, lecturas,<br />facturación y almacén en un solo lugar
           </p>
         </div>
       </div>

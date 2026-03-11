@@ -221,6 +221,14 @@ export async function generarRecibosDelPeriodo(
   const ciudadanosConSinRecibo = [
     ...new Set(sinReciboIds.map(id => contratoCitizenMap[id]).filter(Boolean)),
   ] as string[];
+  // Mapa contrato_id → citizen_id (para buscar cargos pendientes)
+  const ciudadanoByContrato: Record<string, string> = {};
+  (contratos ?? []).forEach((c: any) => {
+    if (c.citizen_id) ciudadanoByContrato[c.id] = c.citizen_id;
+  });
+  const ciudadanoIdsSinRecibo = sinRecibo
+    .map((c: any) => ciudadanoByContrato[c.id])
+    .filter(Boolean) as string[];
 
   // 2. Consultas en bloque
   const [
@@ -274,6 +282,11 @@ export async function generarRecibosDelPeriodo(
           .select("id, citizen_id, monto, descripcion")
           .eq("estado", "pendiente")
           .in("citizen_id", ciudadanosConSinRecibo)
+    ciudadanoIdsSinRecibo.length > 0
+      ? supabase.from("cargos_pendientes")
+          .select("id, citizen_id, concepto_id, concepto_clave, concepto_descripcion, monto")
+          .eq("estado", "pendiente")
+          .in("citizen_id", ciudadanoIdsSinRecibo)
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -334,6 +347,13 @@ export async function generarRecibosDelPeriodo(
 
   const conceptoAgua = (conceptoAguaArr ?? [])[0] ?? null;
   const conceptoMora = (conceptoMoraArr ?? [])[0] ?? null;
+
+  // Mapa citizen_id → cargos_pendientes[]
+  const cargosByCitizenId: Record<string, any[]> = {};
+  (cargosPendientesRows ?? []).forEach((cp: any) => {
+    if (!cargosByCitizenId[cp.citizen_id]) cargosByCitizenId[cp.citizen_id] = [];
+    cargosByCitizenId[cp.citizen_id].push(cp);
+  });
 
   type Linea = {
     concepto_id: string | null;
@@ -433,23 +453,31 @@ export async function generarRecibosDelPeriodo(
 
     // e) Multas por falta a asamblea (cargos_pendientes del ciudadano)
     const citizenId = contratoCitizenMap[contratoId];
-    const cargosDelCiudadano = citizenId ? (cargosByCitizen[citizenId] ?? []) : [];
     for (const cargo of cargosDelCiudadano) {
       const monto = Number(cargo.monto);
       lineas.push({
         concepto_id:              null,
         concepto_clave:           "CARGO-ASAMBLEA",
         concepto_descripcion:     cargo.descripcion ?? "Multa por falta a asamblea",
+    // e) Multas de asamblea pendientes del ciudadano
+    const ciudadanoId = ciudadanoByContrato[contratoId];
+    const multasAplicar: string[] = [];
+
+    for (const multa of multasPendientes) {
+      const monto = Number(multa.monto);
+      lineas.push({
+        concepto_id:              multa.concepto_id,
+        concepto_clave:           multa.concepto_clave,
+        concepto_descripcion:     multa.concepto_descripcion,
         tipo_concepto:            "multa",
         precio_unitario_aplicado: monto,
-        cantidad:                 1,
         subtotal:                 monto,
         cargo_pendiente_id:       cargo.id,
+      });
       });
       total += monto;
     }
 
-    // f) Insertar recibo
     const { data: recibo, error: reciboErr } = await supabase
       .from("recibos")
       .insert({
@@ -486,6 +514,13 @@ export async function generarRecibosDelPeriodo(
     }
 
     // h) Actualizar monto_facturado en cooperacion_socios
+    // h) Marcar multas como aplicadas
+    if (multasAplicar.length > 0) {
+      await supabase
+        .from("cargos_pendientes")
+        .update({ estado: "aplicado" })
+        .in("id", multasAplicar);
+
     for (const upd of coopsActualizadas) {
       await supabase
         .from("cooperacion_socios")
@@ -494,7 +529,6 @@ export async function generarRecibosDelPeriodo(
     }
 
     creados++;
-  }
 
   return { success: true, creados, existentes: existentesSet.size };
 }

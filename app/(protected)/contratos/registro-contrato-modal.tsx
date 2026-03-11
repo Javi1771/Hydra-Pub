@@ -431,12 +431,12 @@ export default function RegistroContratoModal({
           {/* Section 6: PDF */}
           <section className="space-y-4">
             <SectionDivider icon="picture_as_pdf" label="Contrato PDF" />
-            <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] p-4 text-center">
-              <svg className="mx-auto h-8 w-8 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+            <div className="rounded-xl border border-blue-200 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/20 p-4 flex items-start gap-3">
+              <svg className="h-5 w-5 text-blue-500 dark:text-blue-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
               </svg>
-              <p className="mt-2 text-sm text-slate-400">
-                La generación de PDF se habilitará próximamente
+              <p className="text-sm text-blue-700 dark:text-blue-300">
+                Una vez registrado el contrato, podrás generar e imprimir el PDF desde la tabla de contratos usando el botón <strong>Ver / PDF</strong>. También podrás cargar el PDF firmado por el socio desde ahí.
               </p>
             </div>
           </section>

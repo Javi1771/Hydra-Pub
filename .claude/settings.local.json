@@ -36,11 +36,26 @@
       "mcp__notion__notion-update-page",
       "Bash(xargs grep:*)",
       "Bash(npm run:*)",
-      "mcp__supabase__apply_migration"
+      "mcp__supabase__apply_migration",
+      "WebSearch",
+      "WebFetch(domain:medium.com)",
+      "WebFetch(domain:www.velir.com)",
+      "WebFetch(domain:composio.dev)",
+      "WebFetch(domain:www.atlassian.com)",
+      "Bash(npx:*)",
+      "Bash(mcp-atlassian:*)",
+      "Bash(uv:*)",
+      "Bash(pip:*)",
+      "Bash(curl:*)",
+      "mcp__supabase__apply_migration",
+      "Bash(node:*)",
+      "Bash(python:*)",
+      "Bash(rm:*)"
     ]
   },
   "enableAllProjectMcpServers": true,
   "enabledMcpjsonServers": [
-    "supabase"
+    "supabase",
+    "atlassian"
   ]
 }

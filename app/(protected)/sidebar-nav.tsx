@@ -56,6 +56,11 @@ const navItems = [
     label: "API Tester",
     href: "/api-tester",
     icon: "api",
+  },
+  {
+    label: "Asambleas",
+    href: "/asambleas",
+    icon: "groups",
     isNew: true,
   },
 ];
