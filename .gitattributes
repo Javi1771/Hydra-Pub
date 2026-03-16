@@ -1,0 +1,14 @@
+# Forzar LF en todos los archivos de texto para evitar errores de Tailwind/Turbopack en Windows
+* text=auto eol=lf
+
+# Binarios — sin conversión
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary

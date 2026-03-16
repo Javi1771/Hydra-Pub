@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--project-ref",
+        "carjguflhcbqtfwjlmwy",
+        "--access-token",
+        "sbp_5fb36d9b9af40df5a981877b2be9c83a3122930f"
+      ]
+    },
+    "atlassian": {
+      "command": "uvx",
+      "args": [
+        "mcp-atlassian",
+        "--jira-url",
+        "https://triniummx.atlassian.net",
+        "--jira-username",
+        "catr2777@gmail.com",
+        "--jira-api-token",
+        "ATATT3xFfGF0bNQ_P1K24_CPEWfYdwpAxC_SeN3NAjJZ1rYpO6Ipu5QWRcB9AedLR6eRh3-5z6-BvheECR2bR4W9SES8-dGUtToXx71D739R_GvlmzoNWCmmvaM5eIKqFyDX8cYvue8le5XUyp4yn30Gy8mLnszzoQdjcjIz0jsNyQCfZwhyNDU=048C7279"
+      ]
+    }
+  }
+}

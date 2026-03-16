@@ -1,0 +1,431 @@
+"use client";
+
+import { useState, useEffect, useTransition } from "react";
+import { useData } from "@/lib/use-data";
+import {
+  obtenerResumenPagos,
+  obtenerCorteCaja,
+  guardarCorteCaja,
+} from "./actions";
+import type { ResumenPagos, CorteCajaGuardado } from "./actions";
+import { formatMXN, formatFechaHora } from "@/types/finance";
+import { Alert } from "@/components/ui/alert";
+import { Select } from "@/components/ui/select";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Genera los últimos 12 meses como opciones YYYY-MM-DD. */
+function generarPeriodos(): { value: string; label: string }[] {
+  const periodos: { value: string; label: string }[] = [];
+  const hoy = new Date();
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
+    const value = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+    periodos.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+  }
+  return periodos;
+}
+
+const PERIODOS = generarPeriodos();
+
+function periodoActual(): string {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+}
+
+const RESUMEN_DEFAULT: ResumenPagos = {
+  efectivo:      { count: 0, total: 0 },
+  transferencia: { count: 0, total: 0 },
+  tarjeta:       { count: 0, total: 0 },
+  externo:       { count: 0, total: 0 },
+  multas:        { count: 0, total: 0 },
+  total_banco:   0,
+  total_general: 0,
+};
+
+// ─── StatCard ─────────────────────────────────────────────────────────────────
+
+function StatCard({
+  icon,
+  label,
+  total,
+  count,
+  colorClass,
+  featured,
+}: {
+  icon: string;
+  label: string;
+  total: number;
+  count: number;
+  colorClass: string;
+  featured?: boolean;
+}) {
+  return (
+    <div
+      className={`glass-panel rounded-2xl p-5 flex flex-col gap-3 ${
+        featured ? "ring-1 ring-[var(--color-primary)]/30" : ""
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${colorClass} bg-opacity-10`}>
+          <span className={`material-symbols-outlined text-[18px] ${colorClass}`}>{icon}</span>
+        </div>
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
+      </div>
+      <p className={`font-mono text-xl font-bold ${featured ? "text-[var(--color-primary)]" : "text-slate-900 dark:text-white"}`}>
+        {formatMXN(total)}
+      </p>
+      {!featured && (
+        <p className="text-xs text-slate-400 dark:text-slate-500">
+          {count} recibo{count !== 1 ? "s" : ""}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ─── DiffBadge ────────────────────────────────────────────────────────────────
+
+function DiffBadge({ diff }: { diff: number }) {
+  const ok = Math.abs(diff) < 0.01;
+  if (ok) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+        <span className="material-symbols-outlined text-[14px]">check_circle</span>
+        Cuadra
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
+      <span className="material-symbols-outlined text-[14px]">cancel</span>
+      Diferencia de {formatMXN(Math.abs(diff))}
+    </span>
+  );
+}
+
+// ─── Página principal ─────────────────────────────────────────────────────────
+
+export default function CorteDeCajaPage() {
+  const [periodo, setPeriodo]           = useState(periodoActual);
+  const [corte, setCorte]               = useState<CorteCajaGuardado | null>(null);
+  const [efectivoCaja, setEfectivoCaja] = useState("");
+  const [saldoBanco, setSaldoBanco]     = useState("");
+  const [notas, setNotas]               = useState("");
+  const [errorMsg, setErrorMsg]         = useState<string | null>(null);
+  const [savedMsg, setSavedMsg]         = useState(false);
+  const [isPending, startTransition]    = useTransition();
+
+  const { data: resumen, loading, reload } = useData(
+    () => obtenerResumenPagos(periodo),
+    RESUMEN_DEFAULT
+  );
+
+  // Al cambiar periodo: recargar resumen y pre-llenar corte guardado
+  useEffect(() => {
+    reload();
+    setErrorMsg(null);
+    setSavedMsg(false);
+    obtenerCorteCaja(periodo).then((c) => {
+      setCorte(c);
+      setEfectivoCaja(c?.efectivo_caja != null ? String(c.efectivo_caja) : "");
+      setSaldoBanco(c?.saldo_banco     != null ? String(c.saldo_banco)   : "");
+      setNotas(c?.notas ?? "");
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periodo]);
+
+  // Diferencias derivadas
+  const difEfectivo = parseFloat(efectivoCaja || "0") - resumen.efectivo.total;
+  const difBanco    = parseFloat(saldoBanco   || "0") - resumen.total_banco;
+  const hasDiff     = Math.abs(difEfectivo) > 0.01 || Math.abs(difBanco) > 0.01;
+
+  function handleGuardar() {
+    setErrorMsg(null);
+    setSavedMsg(false);
+    startTransition(async () => {
+      const result = await guardarCorteCaja({
+        periodo,
+        efectivoCaja,
+        saldoBanco,
+        notas,
+        hayDiferencia: hasDiff,
+      });
+      if (!result.success) {
+        setErrorMsg(result.error ?? "Error al guardar.");
+      } else {
+        setSavedMsg(true);
+        // Re-fetch para actualizar fecha_corte
+        const updated = await obtenerCorteCaja(periodo);
+        setCorte(updated);
+      }
+    });
+  }
+
+  return (
+    <>
+      {/* ── Header sticky ──────────────────────────────────────────────────── */}
+      <header className="w-full h-[68px] flex items-center justify-between px-8
+        border-b border-slate-200 dark:border-white/[0.06]
+        bg-white dark:bg-[#0d1117]
+        sticky top-0 z-30 transition-colors shrink-0">
+
+        <div className="flex flex-col justify-center gap-0.5">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">
+              point_of_sale
+            </span>
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+              Administración
+            </span>
+          </div>
+          <h2 className="text-[17px] font-semibold leading-none text-slate-800 dark:text-white">
+            Corte de Caja
+          </h2>
+        </div>
+      </header>
+
+      {/* ── Contenido ──────────────────────────────────────────────────────── */}
+      <div className="flex-1 p-8 space-y-6">
+
+        {/* A) Selector de periodo */}
+        <div className="glass-panel rounded-2xl p-4 flex items-center gap-4">
+          <span className="material-symbols-outlined text-[20px] text-slate-400 shrink-0">
+            calendar_month
+          </span>
+          <div className="flex-1">
+            <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Periodo
+            </label>
+            <Select
+              value={periodo}
+              onChange={(e) => setPeriodo(e.target.value)}
+            >
+              {PERIODOS.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {loading && (
+            <span className="material-symbols-outlined text-[18px] text-slate-400 animate-spin shrink-0">
+              progress_activity
+            </span>
+          )}
+        </div>
+
+        {/* B) Stat cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <StatCard
+            icon="payments"
+            label="Efectivo"
+            total={resumen.efectivo.total}
+            count={resumen.efectivo.count}
+            colorClass="text-emerald-600 dark:text-emerald-400"
+          />
+          <StatCard
+            icon="account_balance"
+            label="Transferencias"
+            total={resumen.transferencia.total}
+            count={resumen.transferencia.count}
+            colorClass="text-blue-600 dark:text-blue-400"
+          />
+          <StatCard
+            icon="credit_card"
+            label="Tarjeta / Externo"
+            total={resumen.tarjeta.total + resumen.externo.total}
+            count={resumen.tarjeta.count + resumen.externo.count}
+            colorClass="text-purple-600 dark:text-purple-400"
+          />
+          <StatCard
+            icon="gavel"
+            label="Multas asamblea"
+            total={resumen.multas.total}
+            count={resumen.multas.count}
+            colorClass="text-red-600 dark:text-red-400"
+          />
+          <StatCard
+            icon="savings"
+            label="Total cobrado"
+            total={resumen.total_general}
+            count={resumen.efectivo.count + resumen.transferencia.count + resumen.tarjeta.count + resumen.externo.count}
+            colorClass="text-[var(--color-primary)]"
+            featured
+          />
+        </div>
+
+        {/* C) Panel de conciliación */}
+        <div className="glass-panel rounded-2xl p-6 space-y-5">
+
+          {/* Efectivo */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-emerald-500">payments</span>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-white">
+                Dinero físico (efectivo)
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Lo que debe haber según el sistema:{" "}
+              <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                {formatMXN(resumen.efectivo.total)}
+              </span>
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1 max-w-xs">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">
+                  $
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={efectivoCaja}
+                  onChange={(e) => setEfectivoCaja(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                    bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
+                    text-slate-900 dark:text-white font-mono
+                    focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
+                />
+              </div>
+              <DiffBadge diff={difEfectivo} />
+            </div>
+          </div>
+
+          <hr className="border-slate-100 dark:border-white/[0.05]" />
+
+          {/* Banco */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-blue-500">account_balance</span>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-white">
+                Saldo en cuenta bancaria
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Lo que debe haber según el sistema (transf. + tarjeta + externo):{" "}
+              <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                {formatMXN(resumen.total_banco)}
+              </span>
+            </p>
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1 max-w-xs">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">
+                  $
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={saldoBanco}
+                  onChange={(e) => setSaldoBanco(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                    bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
+                    text-slate-900 dark:text-white font-mono
+                    focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
+                />
+              </div>
+              <DiffBadge diff={difBanco} />
+            </div>
+          </div>
+
+          <hr className="border-slate-100 dark:border-white/[0.05]" />
+
+          {/* Notas */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-slate-400">edit_note</span>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-white">
+                Notas / Observaciones
+              </h3>
+              {hasDiff && (
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">
+                  Requerido
+                </span>
+              )}
+            </div>
+            <textarea
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              placeholder={
+                hasDiff
+                  ? "Obligatorio: explica la diferencia encontrada..."
+                  : "Opcional: observaciones del corte de caja..."
+              }
+              rows={3}
+              className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                bg-white dark:bg-white/[0.03] px-3 py-2 text-sm
+                text-slate-900 dark:text-white resize-none
+                focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40
+                placeholder:text-slate-400 dark:placeholder:text-slate-500"
+            />
+          </div>
+
+          {/* D) Alert de diferencia */}
+          {hasDiff && (
+            <Alert variant="warning">
+              <span className="font-medium">Hay diferencias en este corte.</span>{" "}
+              {Math.abs(difEfectivo) > 0.01 && (
+                <span>
+                  Efectivo: {difEfectivo > 0 ? "sobrante" : "faltante"} de{" "}
+                  <strong>{formatMXN(Math.abs(difEfectivo))}</strong>.{" "}
+                </span>
+              )}
+              {Math.abs(difBanco) > 0.01 && (
+                <span>
+                  Banco: {difBanco > 0 ? "sobrante" : "faltante"} de{" "}
+                  <strong>{formatMXN(Math.abs(difBanco))}</strong>.
+                </span>
+              )}
+            </Alert>
+          )}
+
+          {/* Alert de éxito */}
+          {savedMsg && (
+            <Alert variant="success">
+              Corte guardado correctamente.
+            </Alert>
+          )}
+
+          {/* Alert de error */}
+          {errorMsg && (
+            <Alert variant="error">
+              {errorMsg}
+            </Alert>
+          )}
+
+          {/* E) Footer del panel */}
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              {corte?.fecha_corte
+                ? `Último corte: ${formatFechaHora(corte.fecha_corte)}`
+                : "Sin corte guardado para este periodo"}
+            </p>
+            <button
+              type="button"
+              onClick={handleGuardar}
+              disabled={isPending}
+              className="flex items-center gap-2 px-5 py-2 rounded-lg
+                bg-[var(--color-primary)] hover:bg-[var(--color-primary)]/90
+                text-white text-sm font-semibold transition-colors
+                disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isPending ? (
+                <span className="material-symbols-outlined text-[16px] animate-spin">
+                  progress_activity
+                </span>
+              ) : (
+                <span className="material-symbols-outlined text-[16px]">save</span>
+              )}
+              {isPending ? "Guardando..." : "Guardar corte"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

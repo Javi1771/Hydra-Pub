@@ -1,0 +1,13 @@
+# Supabase local dev / CLI config
+# Documentación: https://supabase.com/docs/guides/local-development
+
+[project]
+# project_id se puede omitir aquí; se infiere del CLI o de la variable de entorno
+# id = "tu-project-ref"
+
+# ─── Edge Functions ───────────────────────────────────────────────────────────
+
+# external-login: endpoint público de autenticación — NO validar JWT entrante
+# (es el que genera el JWT, no el que lo consume)
+[functions.external-login]
+verify_jwt = false
