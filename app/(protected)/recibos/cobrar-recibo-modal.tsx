@@ -28,12 +28,13 @@ export default function CobrarReciboModal({
   onClose,
   onSuccess,
 }: CobrarReciboModalProps) {
-  const [isPending, startTransition]       = useTransition();
-  const [error, setError]                  = useState<string | null>(null);
-  const [metodoPago, setMetodoPago]        = useState<MetodoPago | "">("");
-  const [archivo, setArchivo]              = useState<File | null>(null);
+  const [isPending, startTransition]        = useTransition();
+  const [error, setError]                   = useState<string | null>(null);
+  const [metodoPago, setMetodoPago]         = useState<MetodoPago | "">("");
+  const [archivo, setArchivo]               = useState<File | null>(null);
+  const [notas, setNotas]                   = useState("");
   const [reciboIdPagado, setReciboIdPagado] = useState<string | null>(null);
-  const [printLoading, setPrintLoading]    = useState(false);
+  const [printLoading, setPrintLoading]     = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   if (!recibo) return null;
@@ -43,6 +44,7 @@ export default function CobrarReciboModal({
     setError(null);
     setMetodoPago("");
     setArchivo(null);
+    setNotas("");
     setReciboIdPagado(null);
     if (fileRef.current) fileRef.current.value = "";
     onClose();
@@ -91,18 +93,24 @@ export default function CobrarReciboModal({
             .getPublicUrl(up.path).data.publicUrl;
         }
 
-        const result = await marcarReciboPagado(currentRecibo.id, metodoPago, comprobante_url);
+        const result = await marcarReciboPagado(
+          currentRecibo.id,
+          metodoPago,
+          comprobante_url,
+          notas.trim() || undefined,
+        );
         if (result.success) {
           notify.success("Recibo cobrado correctamente");
           setMetodoPago("");
           setArchivo(null);
+          setNotas("");
           setReciboIdPagado(currentRecibo.id);
           onSuccess();
         } else {
           setError(result.error ?? "Error al marcar como pagado.");
         }
-      } catch (e: any) {
-        setError(e?.message ?? "Error inesperado.");
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "Error inesperado.");
       }
     });
   }
@@ -159,6 +167,30 @@ export default function CobrarReciboModal({
             </Select>
             <p className="mt-1 text-xs text-slate-400">
               Los pagos con tarjeta se registran automáticamente desde el sistema externo.
+            </p>
+          </div>
+
+          {/* Notas opcionales del cobro */}
+          <div>
+            <Label htmlFor="cr-notas">
+              Notas del cobro <span className="text-slate-400 font-normal">(opcional)</span>
+            </Label>
+            <textarea
+              id="cr-notas"
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              disabled={isPending || !!reciboIdPagado}
+              placeholder="Ej. Pago recibido en efectivo por el socio en la oficina."
+              rows={2}
+              className="mt-1 w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                bg-white dark:bg-white/[0.03] px-3 py-2 text-sm
+                text-slate-900 dark:text-white resize-none
+                focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40
+                placeholder:text-slate-400 dark:placeholder:text-slate-500
+                disabled:opacity-60"
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Si se escribe una nota, aparecerá en el ticket de pago.
             </p>
           </div>
 

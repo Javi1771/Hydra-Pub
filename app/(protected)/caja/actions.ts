@@ -62,6 +62,8 @@ export async function obtenerResumenPagos(
 
   if (error || !data) return defaultResult;
 
+  interface ResumenRow { id: string; metodo_pago: string | null; total: string | null }
+
   const result: ResumenPagos = {
     efectivo:      { count: 0, total: 0 },
     transferencia: { count: 0, total: 0 },
@@ -72,8 +74,8 @@ export async function obtenerResumenPagos(
     total_general: 0,
   };
 
-  for (const row of data as any[]) {
-    const metodo = (row.metodo_pago ?? "efectivo") as string;
+  for (const row of data as ResumenRow[]) {
+    const metodo = row.metodo_pago ?? "efectivo";
     const monto  = Number(row.total ?? 0);
 
     if (metodo === "efectivo") {
@@ -93,7 +95,7 @@ export async function obtenerResumenPagos(
   }
 
   // Multas de asamblea cobradas en recibos del periodo
-  const reciboIds = (data as any[]).map((r) => r.id) as string[];
+  const reciboIds = (data as ResumenRow[]).map((r) => r.id);
   if (reciboIds.length > 0) {
     const { data: multasData } = await supabase
       .from("detalle_recibo")
@@ -103,7 +105,7 @@ export async function obtenerResumenPagos(
 
     if (multasData?.length) {
       result.multas.count = multasData.length;
-      result.multas.total = multasData.reduce((sum, m: any) => sum + Number(m.subtotal ?? 0), 0);
+      result.multas.total = multasData.reduce((sum, m: { subtotal: string | null }) => sum + Number(m.subtotal ?? 0), 0);
     }
   }
 

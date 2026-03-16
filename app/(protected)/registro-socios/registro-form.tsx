@@ -19,6 +19,12 @@ const LocationMap = dynamic(() => import("./location-map"), {
   ),
 });
 
+// navigator.usb sólo existe en el cliente — importar sin SSR
+const HuellaCapture = dynamic(
+  () => import("./huella-capture").then((m) => ({ default: m.HuellaCapture })),
+  { ssr: false },
+);
+
 const inputBase =
   "w-full rounded-lg border bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition-colors focus:ring-1 dark:bg-[var(--panel-bg)] dark:text-slate-200";
 const inputNormal =
@@ -60,8 +66,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
   });
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [huellaStatus, setHuellaStatus] = useState<"idle" | "waiting" | "scanned">("idle");
-  const [huellaHash] = useState("");
+  const [huellaHash, setHuellaHash] = useState("");
   const [curpStatus, setCurpStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [curpMessage, setCurpMessage] = useState("");
   const [rfcStatus, setRfcStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
@@ -477,32 +482,10 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
             Huella dactilar <span className="text-slate-400 text-xs font-normal">(opcional)</span>
           </label>
           <input type="hidden" name="huella_hash" value={huellaHash} />
-          {huellaStatus === "idle" && (
-            <button
-              type="button"
-              onClick={() => setHuellaStatus("waiting")}
-              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 dark:border-white/10 dark:bg-transparent dark:text-slate-300 dark:hover:bg-white/5"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0-1.1.9-2 2-2s2 .9 2 2-2 4-2 4m-4-4c0-2.2 1.8-4 4-4s4 1.8 4 4m-8 0c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-              </svg>
-              Conectar dispositivo de huella
-            </button>
-          )}
-          {huellaStatus === "waiting" && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-700 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300">
-              <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-amber-500" />
-              Esperando dispositivo... Coloque el dedo en el scanner
-            </div>
-          )}
-          {huellaStatus === "scanned" && (
-            <div className="flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-4 py-2.5 text-sm text-green-700 dark:border-green-700 dark:bg-green-950 dark:text-green-300">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-              Huella escaneada correctamente
-            </div>
-          )}
+          <HuellaCapture
+            onCapture={setHuellaHash}
+            onClear={() => setHuellaHash("")}
+          />
         </div>
       </section>
 

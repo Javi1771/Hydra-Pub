@@ -192,6 +192,7 @@ export interface DatosTicketPago {
   metodo_pago:     string;          // Etiqueta legible, e.g. "Efectivo"
   pagado_en:       string;          // Fecha formateada, e.g. "15/03/2026"
   comprobante_url?: string;
+  notas?:          string;          // Notas del recibo (manual o auto-generado para pagos digitales)
 }
 
 // ─── PDF de Recibos ────────────────────────────────────────────────────────────

@@ -546,7 +546,8 @@ export async function generarRecibosDelPeriodo(
 export async function marcarReciboPagado(
   id: string,
   metodo_pago: MetodoPago,
-  comprobante_url?: string
+  comprobante_url?: string,
+  notas?: string
 ): Promise<ReciboResult> {
   const supabase = await createClient();
 
@@ -581,6 +582,7 @@ export async function marcarReciboPagado(
       pagado_en: new Date().toISOString(),
       metodo_pago,
       ...(comprobante_url ? { comprobante_url } : {}),
+      ...(notas           ? { notas }           : {}),
     })
     .eq("id", id);
 
@@ -856,5 +858,6 @@ export async function obtenerDatosTicket(
     metodo_pago:     metodoLabel,
     pagado_en:       pagadoEnLabel,
     comprobante_url: recibo.comprobante_url ?? undefined,
+    notas:           recibo.notas           ?? undefined,
   };
 }

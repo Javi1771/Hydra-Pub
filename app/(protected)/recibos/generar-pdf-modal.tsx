@@ -197,8 +197,8 @@ export default function GenerarPDFModal({ open, onClose, onSuccess }: Props) {
         await generarRecibosPDF(recibos, config);
         onSuccess?.(genResult.creados);
         onClose();
-      } catch (e: any) {
-        setError(e?.message ?? "Error al generar el PDF.");
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "Error al generar el PDF.");
       }
     });
   }

@@ -9,7 +9,7 @@
  *   referencia_externa — ID del procesador de pagos (payment_intent, etc.) (requerido para externo)
  *   comprobante_url    — URL pública del comprobante (opcional)
  *   datos_pago         — Payload completo del procesador (opcional, se persiste en comprobantes_pago)
- *   notas              — Notas adicionales (opcional)
+ *   notas              — Notas adicionales para comprobante (opcional)
  *
  * Response 200:
  *   { success: true, recibo_id, metodo_pago, comprobante_url?, comprobante_id? }
@@ -24,7 +24,52 @@ import {
   ciudadanoOk,
 } from "../../../../_lib/auth";
 
-const METODOS_VALIDOS = ["tarjeta", "transferencia", "externo"];
+const METODOS_VALIDOS = ["tarjeta", "transferencia", "externo"] as const;
+
+interface PagarBody {
+  metodo_pago?:        string;
+  referencia_externa?: string;
+  comprobante_url?:    string;
+  datos_pago?:         Record<string, unknown>;
+  notas?:              string;
+}
+
+interface DetalleReciboRow {
+  tipo_concepto:        string;
+  concepto_id:          string | null;
+  concepto_clave:       string;
+  concepto_descripcion: string;
+  subtotal:             string;
+  cargo_pendiente_id:   string | null;
+}
+
+/** Genera una nota automática según los conceptos del recibo. */
+function generarNotaDigital(lineas: DetalleReciboRow[]): string {
+  const partes: string[] = [];
+
+  const tieneConsumo     = lineas.some((l) => l.tipo_concepto === "consumo");
+  const tieneAsamblea    = lineas.some((l) =>
+    l.concepto_clave.toLowerCase().includes("asamblea") ||
+    l.concepto_descripcion.toLowerCase().includes("asamblea")
+  );
+  const tieneCooperacion = lineas.some((l) => l.tipo_concepto === "cooperacion");
+  const tieneOtros       = lineas.some((l) =>
+    l.tipo_concepto !== "consumo" &&
+    l.tipo_concepto !== "cooperacion" &&
+    !l.concepto_clave.toLowerCase().includes("asamblea") &&
+    !l.concepto_descripcion.toLowerCase().includes("asamblea")
+  );
+
+  if (tieneConsumo)     partes.push("cobro de agua");
+  if (tieneAsamblea)    partes.push("adeudos de asamblea");
+  if (tieneCooperacion) partes.push("cooperaciones");
+  if (tieneOtros)       partes.push("otros conceptos");
+
+  if (partes.length === 0) return "Pago digital";
+  if (partes.length === 1) return `Pago digital, ${partes[0]}`;
+  const last = partes.pop()!;
+  return `Pago digital, ${partes.join(", ")} y ${last}`;
+}
 
 export async function POST(
   request: NextRequest,
@@ -36,12 +81,16 @@ export async function POST(
   const { recibo_id } = await params;
   if (!recibo_id) return ciudadanoError("recibo_id requerido.", 400);
 
-  let body: any;
-  try { body = await request.json(); } catch { return ciudadanoError("Body JSON inválido.", 400); }
+  let body: PagarBody;
+  try {
+    body = (await request.json()) as PagarBody;
+  } catch {
+    return ciudadanoError("Body JSON inválido.", 400);
+  }
 
-  const { metodo_pago, comprobante_url, referencia_externa, datos_pago, notas } = body ?? {};
+  const { metodo_pago, comprobante_url, referencia_externa, datos_pago, notas } = body;
 
-  if (!metodo_pago || !METODOS_VALIDOS.includes(metodo_pago)) {
+  if (!metodo_pago || !(METODOS_VALIDOS as readonly string[]).includes(metodo_pago)) {
     return ciudadanoError(`metodo_pago inválido. Valores permitidos: ${METODOS_VALIDOS.join(", ")}.`, 400);
   }
 
@@ -75,15 +124,20 @@ export async function POST(
     if (recibo.estado === "pagado")    return ciudadanoError("El recibo ya está pagado.", 409);
     if (recibo.estado === "cancelado") return ciudadanoError("El recibo está cancelado.", 409);
 
-    const ahora = new Date().toISOString();
+    const ahora  = new Date().toISOString();
+    const lineas = (recibo.detalle_recibo ?? []) as DetalleReciboRow[];
 
-    // 4. Marcar como pagado
+    // Auto-generar nota para pagos digitales
+    const notasRecibo = generarNotaDigital(lineas);
+
+    // 4. Marcar como pagado con nota auto-generada
     const { error: updateError } = await supabase
       .from("recibos")
       .update({
         estado:    "pagado",
         pagado_en: ahora,
         metodo_pago,
+        notas:     notasRecibo,
         ...(comprobante_url ? { comprobante_url } : {}),
       })
       .eq("id", recibo_id);
@@ -91,8 +145,8 @@ export async function POST(
     if (updateError) return ciudadanoError(updateError.message, 500);
 
     // 5. Actualizar cooperacion_socios para líneas de cooperación incluidas en el recibo
-    const lineasCoop = (recibo.detalle_recibo ?? []).filter(
-      (d: any) => d.tipo_concepto === "cooperacion" && d.concepto_id
+    const lineasCoop = lineas.filter(
+      (d) => d.tipo_concepto === "cooperacion" && d.concepto_id
     );
     for (const linea of lineasCoop) {
       const { data: cs } = await supabase
@@ -112,9 +166,9 @@ export async function POST(
     }
 
     // 6. Marcar cargos_pendientes (multas por asamblea) incluidos en este recibo
-    const cargoIds = (recibo.detalle_recibo ?? [])
-      .map((d: any) => d.cargo_pendiente_id)
-      .filter(Boolean) as string[];
+    const cargoIds = lineas
+      .map((d) => d.cargo_pendiente_id)
+      .filter((id): id is string => id !== null);
 
     if (cargoIds.length > 0) {
       await supabase
@@ -125,7 +179,7 @@ export async function POST(
 
     // 7. Guardar comprobante si se envió referencia del procesador
     let comprobante_id: string | undefined;
-    if (referencia_externa || datos_pago) {
+    if (referencia_externa ?? datos_pago) {
       const { data: comp } = await supabase
         .from("comprobantes_pago")
         .insert({
@@ -136,7 +190,7 @@ export async function POST(
           datos_pago:         datos_pago         ?? null,
           estado:             "confirmado",
           procesado_en:       ahora,
-          notas:              notas ?? null,
+          notas:              notas              ?? null,
         })
         .select("id")
         .single();
@@ -146,10 +200,11 @@ export async function POST(
     return ciudadanoOk({
       recibo_id,
       metodo_pago,
-      comprobante_url:  comprobante_url ?? null,
-      comprobante_id:   comprobante_id  ?? null,
+      comprobante_url:  comprobante_url  ?? null,
+      comprobante_id:   comprobante_id   ?? null,
     });
-  } catch (e: any) {
-    return ciudadanoError(e.message ?? "Error interno.", 500);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : "Error interno.";
+    return ciudadanoError(msg, 500);
   }
 }
