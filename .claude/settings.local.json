@@ -53,7 +53,8 @@
       "Bash(rm:*)",
       "Bash(cd \"D:/Proyectos personales/hydra1.0\" && npx eslint \"app/\\(protected\\)/recibos/actions.ts\" --format compact 2>&1)",
       "Bash(cd \"D:/Proyectos personales/hydra1.0\" && npx next lint --file \"app/\\(protected\\)/recibos/actions.ts\" 2>&1)",
-      "Bash(grep -l \"latitud\\\\|longitud\" \"D:\\\\Proyectos personales\\\\hydra1.0/supabase/\"*.sql 2>/dev/null | head -5)"
+      "Bash(grep -l \"latitud\\\\|longitud\" \"D:\\\\Proyectos personales\\\\hydra1.0/supabase/\"*.sql 2>/dev/null | head -5)",
+      "mcp__claude_ai_Vercel__search_vercel_documentation"
     ]
   },
   "enableAllProjectMcpServers": true,
