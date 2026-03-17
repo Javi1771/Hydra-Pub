@@ -6,18 +6,92 @@ import { obtenerEstadisticasAsambleas, obtenerAsambleas, eliminarAsamblea } from
 import { NuevaAsambleaModal } from './nueva-asamblea-modal';
 import { EditarAsambleaModal } from './editar-asamblea-modal';
 import { DetalleAsambleaModal } from './detalle-asamblea-modal';
-import { ESTADO_ASAMBLEA_COLORS, ESTADO_ASAMBLEA_LABELS } from '@/types/asambleas';
+import { ESTADO_ASAMBLEA_LABELS } from '@/types/asambleas';
 import type { Asamblea } from '@/types/asambleas';
 
 type AsambleaItem = Awaited<ReturnType<typeof obtenerAsambleas>>[number];
 
+const ESTADO_META: Record<string, { dot: string; badge: string; stripe: string }> = {
+  programada: {
+    dot:    'bg-sky-400',
+    badge:  'bg-sky-50 text-sky-700 ring-1 ring-sky-200 dark:bg-sky-900/30 dark:text-sky-300 dark:ring-sky-800',
+    stripe: 'bg-sky-400',
+  },
+  en_curso: {
+    dot:    'bg-amber-400',
+    badge:  'bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:ring-amber-800',
+    stripe: 'bg-amber-400',
+  },
+  cerrada: {
+    dot:    'bg-slate-400',
+    badge:  'bg-slate-100 text-slate-600 ring-1 ring-slate-200 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-600',
+    stripe: 'bg-slate-300 dark:bg-slate-600',
+  },
+  cancelada: {
+    dot:    'bg-red-400',
+    badge:  'bg-red-50 text-red-600 ring-1 ring-red-200 dark:bg-red-900/30 dark:text-red-400 dark:ring-red-800',
+    stripe: 'bg-red-400',
+  },
+};
+
+const STATS_CONFIG = [
+  {
+    key: 'total',
+    label: 'Total',
+    color: 'text-slate-700 dark:text-slate-200',
+    iconBg: 'bg-slate-100 dark:bg-slate-700',
+    icon: (
+      <svg className="w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+      </svg>
+    ),
+  },
+  {
+    key: 'programadas',
+    label: 'Programadas',
+    color: 'text-sky-600 dark:text-sky-400',
+    iconBg: 'bg-sky-50 dark:bg-sky-900/30',
+    icon: (
+      <svg className="w-4 h-4 text-sky-500 dark:text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'en_curso',
+    label: 'En Curso',
+    color: 'text-amber-600 dark:text-amber-400',
+    iconBg: 'bg-amber-50 dark:bg-amber-900/30',
+    icon: (
+      <svg className="w-4 h-4 text-amber-500 dark:text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'cerradas',
+    label: 'Cerradas',
+    color: 'text-green-600 dark:text-green-400',
+    iconBg: 'bg-green-50 dark:bg-green-900/30',
+    icon: (
+      <svg className="w-4 h-4 text-green-500 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    ),
+  },
+];
+
 export default function AsambleasPage() {
-  const [nuevaOpen, setNuevaOpen]     = useState(false);
-  const [editarItem, setEditarItem]   = useState<Asamblea | null>(null);
-  const [detalleId, setDetalleId]     = useState<string | null>(null);
+  const [nuevaOpen, setNuevaOpen]         = useState(false);
+  const [editarItem, setEditarItem]       = useState<Asamblea | null>(null);
+  const [detalleId, setDetalleId]         = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AsambleaItem | null>(null);
-  const [isPending, startTransition]  = useTransition();
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isPending, startTransition]      = useTransition();
+  const [deleteError, setDeleteError]     = useState<string | null>(null);
 
   const { data, loading, reload } = useData(
     async () => {
@@ -31,7 +105,6 @@ export default function AsambleasPage() {
   );
 
   const { stats, asambleas } = data;
-
   const handleDetalle = useCallback((id: string) => setDetalleId(id), []);
 
   function handleEliminar() {
@@ -39,10 +112,7 @@ export default function AsambleasPage() {
     setDeleteError(null);
     startTransition(async () => {
       const result = await eliminarAsamblea(confirmDelete.id);
-      if (!result.success) {
-        setDeleteError(result.error ?? 'Error al eliminar');
-        return;
-      }
+      if (!result.success) { setDeleteError(result.error ?? 'Error al eliminar'); return; }
       setConfirmDelete(null);
       reload();
     });
@@ -52,19 +122,29 @@ export default function AsambleasPage() {
     <div className="flex flex-col h-full min-h-0">
 
       {/* ── Header ── */}
-      <header className="flex items-center justify-between px-6 py-4
-        border-b border-gray-100 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-900">
+      <header className="flex items-center justify-between px-6 py-4 shrink-0
+        border-b border-gray-100 dark:border-slate-700/80
+        bg-white dark:bg-slate-900">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">Asambleas</h1>
-          <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
+              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
+              </svg>
+            </div>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Asambleas</h1>
+          </div>
+          <p className="text-sm text-gray-400 dark:text-slate-500 mt-0.5 pl-10.5">
             Gestión de juntas comunitarias y control de asistencia
           </p>
         </div>
         <button
           onClick={() => setNuevaOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-white
-            shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all"
-          style={{ background: 'linear-gradient(135deg,#0A4F6F,#1592AB)' }}>
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white
+            shadow-sm hover:shadow-md hover:-translate-y-px active:translate-y-0 transition-all duration-150"
+          style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
           </svg>
@@ -72,177 +152,202 @@ export default function AsambleasPage() {
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
 
         {/* ── Stats ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Total',       value: stats.total,       icon: '📋', color: 'text-gray-800 dark:text-white' },
-            { label: 'Programadas', value: stats.programadas, icon: '📅', color: 'text-blue-600 dark:text-blue-400' },
-            { label: 'En Curso',    value: stats.en_curso,    icon: '▶',  color: 'text-amber-600 dark:text-amber-400' },
-            { label: 'Cerradas',    value: stats.cerradas,    icon: '✓',  color: 'text-green-600 dark:text-green-400' },
-          ].map(s => (
-            <div key={s.label}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {STATS_CONFIG.map(s => (
+            <div key={s.key}
               className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100
-                dark:border-slate-700 p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-lg">{s.icon}</span>
-                <span className="text-xs text-gray-400 font-medium">{s.label}</span>
+                dark:border-slate-700/80 px-5 py-4 flex items-center gap-4 shadow-sm">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${s.iconBg}`}>
+                {s.icon}
               </div>
-              <p className={`text-3xl font-bold ${s.color}`}>
-                {loading ? <span className="animate-pulse text-gray-300">—</span> : s.value}
-              </p>
+              <div>
+                <p className={`text-2xl font-bold leading-none ${s.color}`}>
+                  {loading
+                    ? <span className="inline-block w-6 h-5 bg-gray-100 dark:bg-slate-700 rounded animate-pulse" />
+                    : (stats as Record<string, number>)[s.key]}
+                </p>
+                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5 font-medium">{s.label}</p>
+              </div>
             </div>
           ))}
         </div>
 
-        {/* ── Tabla ── */}
+        {/* ── Lista de asambleas ── */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100
-          dark:border-slate-700 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-gray-100 dark:border-slate-700">
-                  {['Asamblea', 'Fecha', 'Lugar', 'Asistencia', 'Estado', 'Acciones'].map(h => (
-                    <th key={h}
-                      className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide
-                        text-gray-400 dark:text-slate-500 whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  Array.from({ length: 3 }).map((_, i) => (
-                    <tr key={i} className="border-b border-gray-50 dark:border-slate-700/50">
-                      {Array.from({ length: 6 }).map((_, j) => (
-                        <td key={j} className="px-4 py-3">
-                          <div className="h-4 bg-gray-100 dark:bg-slate-700 rounded animate-pulse"
-                            style={{ width: `${60 + j * 12}%` }} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ) : asambleas.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-16 text-center">
-                      <div className="flex flex-col items-center gap-3">
-                        <span className="text-4xl">🏛️</span>
-                        <p className="text-gray-500 dark:text-slate-400 font-medium">
-                          No hay asambleas registradas
-                        </p>
-                        <p className="text-sm text-gray-400 dark:text-slate-500">
-                          Crea la primera asamblea para empezar
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  asambleas.map((a: AsambleaItem) => {
-                    const esProgramada = a.estado === 'programada';
-                    return (
-                      <tr key={a.id}
-                        className="border-b border-gray-50 dark:border-slate-700/50
-                          hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
-                        <td className="px-4 py-3">
-                          <p className="text-sm font-semibold text-gray-800 dark:text-white line-clamp-1">
-                            {a.titulo}
-                          </p>
-                          {a.descripcion && (
-                            <p className="text-xs text-gray-400 line-clamp-1">{a.descripcion}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="text-sm text-gray-700 dark:text-slate-300">
-                            {new Date(a.fecha_hora).toLocaleDateString('es-MX', {
-                              day: 'numeric', month: 'short', year: 'numeric'
-                            })}
-                          </p>
-                          <p className="text-xs text-gray-400">
-                            {new Date(a.fecha_hora).toLocaleTimeString('es-MX', {
-                              hour: '2-digit', minute: '2-digit'
-                            })}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="text-sm text-gray-700 dark:text-slate-300 max-w-[140px] truncate">
-                            {a.lugar}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          <span className="text-sm font-bold text-gray-800 dark:text-white">{a.presentes}</span>
-                          <span className="text-xs text-gray-400"> / {a.total}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap
-                            ${ESTADO_ASAMBLEA_COLORS[a.estado as keyof typeof ESTADO_ASAMBLEA_COLORS] ?? ''}`}>
-                            {ESTADO_ASAMBLEA_LABELS[a.estado as keyof typeof ESTADO_ASAMBLEA_LABELS] ?? a.estado}
-                          </span>
-                        </td>
+          dark:border-slate-700/80 shadow-sm overflow-hidden">
 
-                        {/* Acciones */}
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            {/* Ver detalle — siempre visible */}
-                            <button onClick={() => handleDetalle(a.id)}
-                              title="Ver detalle"
-                              className="text-xs font-semibold text-cyan-600 dark:text-cyan-400
-                                hover:underline whitespace-nowrap">
-                              Ver →
-                            </button>
-
-                            {/* Editar — solo programadas */}
-                            {esProgramada && (
-                              <button
-                                onClick={() => setEditarItem(a as unknown as Asamblea)}
-                                title="Editar"
-                                className="w-7 h-7 flex items-center justify-center rounded-lg
-                                  text-gray-400 hover:text-amber-500 hover:bg-amber-50
-                                  dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
-                              </button>
-                            )}
-
-                            {/* Eliminar — solo programadas */}
-                            {esProgramada && (
-                              <button
-                                onClick={() => { setDeleteError(null); setConfirmDelete(a); }}
-                                title="Eliminar"
-                                className="w-7 h-7 flex items-center justify-center rounded-lg
-                                  text-gray-400 hover:text-red-500 hover:bg-red-50
-                                  dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
-                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+          {/* Tabla header */}
+          <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-x-4
+            px-5 py-3 border-b border-gray-50 dark:border-slate-700/60
+            text-[11px] font-semibold uppercase tracking-widest text-gray-400 dark:text-slate-500">
+            <span className="w-1" />
+            <span>Asamblea</span>
+            <span className="hidden sm:block min-w-[80px]">Asistencia</span>
+            <span className="hidden sm:block min-w-[90px]">Estado</span>
+            <span className="min-w-[80px] text-right">Acciones</span>
           </div>
+
+          {loading ? (
+            <div className="divide-y divide-gray-50 dark:divide-slate-700/40">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="px-5 py-4 flex gap-4 items-center">
+                  <div className="w-1 h-10 rounded-full bg-gray-100 dark:bg-slate-700 animate-pulse" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 bg-gray-100 dark:bg-slate-700 rounded w-2/3 animate-pulse" />
+                    <div className="h-3 bg-gray-100 dark:bg-slate-700 rounded w-1/3 animate-pulse" />
+                  </div>
+                  <div className="w-16 h-6 bg-gray-100 dark:bg-slate-700 rounded-full animate-pulse" />
+                </div>
+              ))}
+            </div>
+          ) : asambleas.length === 0 ? (
+            <div className="py-20 flex flex-col items-center gap-4">
+              <div className="w-16 h-16 rounded-2xl bg-slate-50 dark:bg-slate-700/50 flex items-center justify-center">
+                <svg className="w-8 h-8 text-slate-300 dark:text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </div>
+              <div className="text-center">
+                <p className="text-sm font-semibold text-gray-600 dark:text-slate-300">No hay asambleas registradas</p>
+                <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">Crea la primera asamblea para comenzar</p>
+              </div>
+              <button onClick={() => setNuevaOpen(true)}
+                className="mt-1 px-5 py-2 rounded-xl text-sm font-semibold text-white
+                  shadow-sm hover:-translate-y-px transition-all"
+                style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
+                Crear asamblea
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-50 dark:divide-slate-700/40">
+              {asambleas.map((a: AsambleaItem) => {
+                const meta   = ESTADO_META[a.estado] ?? ESTADO_META.cancelada;
+                const label  = ESTADO_ASAMBLEA_LABELS[a.estado as keyof typeof ESTADO_ASAMBLEA_LABELS] ?? a.estado;
+                const esProg = a.estado === 'programada';
+                const pct    = a.total > 0 ? Math.round((a.presentes / a.total) * 100) : 0;
+
+                return (
+                  <div key={a.id}
+                    className="group grid grid-cols-[auto_1fr_auto_auto_auto] gap-x-4 items-center
+                      px-5 py-3.5 hover:bg-gray-50/80 dark:hover:bg-slate-700/20 transition-colors">
+
+                    {/* Stripe de estado */}
+                    <div className={`w-1 h-9 rounded-full ${meta.stripe} shrink-0`} />
+
+                    {/* Info principal */}
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-800 dark:text-white truncate">
+                        {a.titulo}
+                      </p>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        <span className="text-xs text-gray-400 dark:text-slate-500 flex items-center gap-1">
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                              d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          {new Date(a.fecha_hora).toLocaleDateString('es-MX', {
+                            day: 'numeric', month: 'short', year: 'numeric'
+                          })}
+                          &nbsp;
+                          {new Date(a.fecha_hora).toLocaleTimeString('es-MX', {
+                            hour: '2-digit', minute: '2-digit'
+                          })}
+                        </span>
+                        <span className="text-xs text-gray-400 dark:text-slate-500 hidden sm:flex items-center gap-1 truncate max-w-[160px]">
+                          <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                              d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                          </svg>
+                          <span className="truncate">{a.lugar}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Asistencia */}
+                    <div className="hidden sm:flex flex-col items-center gap-1 min-w-[80px]">
+                      <div className="flex items-baseline gap-0.5">
+                        <span className="text-base font-bold text-gray-800 dark:text-white">{a.presentes}</span>
+                        <span className="text-xs text-gray-400">/{a.total}</span>
+                      </div>
+                      <div className="w-full h-1 bg-gray-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            background: pct >= 50
+                              ? 'linear-gradient(90deg,#0A4F6F,#0EA5E9)'
+                              : 'linear-gradient(90deg,#f59e0b,#f97316)',
+                          }} />
+                      </div>
+                      <span className="text-[10px] text-gray-400 dark:text-slate-500">{pct}%</span>
+                    </div>
+
+                    {/* Estado badge */}
+                    <div className="hidden sm:flex items-center min-w-[90px]">
+                      <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${meta.badge}`}>
+                        {label}
+                      </span>
+                    </div>
+
+                    {/* Acciones */}
+                    <div className="flex items-center gap-1 justify-end min-w-[80px]">
+                      <button onClick={() => handleDetalle(a.id)}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold
+                          text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-900/20
+                          transition-colors whitespace-nowrap">
+                        Ver
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+
+                      {esProg && (
+                        <>
+                          <button onClick={() => setEditarItem(a as unknown as Asamblea)}
+                            title="Editar"
+                            className="w-7 h-7 flex items-center justify-center rounded-lg
+                              text-gray-300 dark:text-slate-600 hover:text-amber-500 hover:bg-amber-50
+                              dark:hover:text-amber-400 dark:hover:bg-amber-900/20 transition-colors">
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                          </button>
+                          <button onClick={() => { setDeleteError(null); setConfirmDelete(a); }}
+                            title="Eliminar"
+                            className="w-7 h-7 flex items-center justify-center rounded-lg
+                              text-gray-300 dark:text-slate-600 hover:text-red-500 hover:bg-red-50
+                              dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors">
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
       {/* ── Modal confirmación eliminar ── */}
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(4px)' }}>
+          style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(6px)' }}>
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-sm p-6
             border border-gray-100 dark:border-slate-700">
-            <div className="w-12 h-12 bg-red-100 dark:bg-red-900/30 rounded-full
+            <div className="w-12 h-12 bg-red-50 dark:bg-red-900/20 rounded-2xl
               flex items-center justify-center mx-auto mb-4">
-              <svg className="w-6 h-6 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              <svg className="w-6 h-6 text-red-500 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                   d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
             </div>
@@ -250,15 +355,15 @@ export default function AsambleasPage() {
               ¿Eliminar asamblea?
             </h3>
             <p className="text-sm text-gray-500 dark:text-slate-400 text-center mb-1">
-              <span className="font-medium text-gray-800 dark:text-white">{confirmDelete.titulo}</span>
+              <span className="font-semibold text-gray-800 dark:text-white">{confirmDelete.titulo}</span>
             </p>
-            <p className="text-xs text-gray-400 text-center mb-4">
+            <p className="text-xs text-gray-400 dark:text-slate-500 text-center mb-5">
               Se eliminará junto con la lista de convocados. Esta acción no se puede deshacer.
             </p>
             {deleteError && (
               <p className="text-xs text-red-500 text-center mb-3">{deleteError}</p>
             )}
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button onClick={() => setConfirmDelete(null)}
                 className="flex-1 py-2.5 rounded-xl text-sm font-medium
                   text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-600
@@ -276,21 +381,9 @@ export default function AsambleasPage() {
       )}
 
       {/* ── Modales ── */}
-      <NuevaAsambleaModal
-        open={nuevaOpen}
-        onClose={() => setNuevaOpen(false)}
-        onSuccess={reload}
-      />
-      <EditarAsambleaModal
-        asamblea={editarItem}
-        onClose={() => setEditarItem(null)}
-        onSuccess={reload}
-      />
-      <DetalleAsambleaModal
-        asambleaId={detalleId}
-        onClose={() => setDetalleId(null)}
-        onSuccess={reload}
-      />
+      <NuevaAsambleaModal open={nuevaOpen} onClose={() => setNuevaOpen(false)} onSuccess={reload} />
+      <EditarAsambleaModal asamblea={editarItem} onClose={() => setEditarItem(null)} onSuccess={reload} />
+      <DetalleAsambleaModal asambleaId={detalleId} onClose={() => setDetalleId(null)} onSuccess={reload} />
     </div>
   );
 }
