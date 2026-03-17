@@ -151,21 +151,21 @@ function InfoBadge({ text }: { text: string }) {
 
       {show && (
         <div
-          className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50
+          className="absolute right-0 bottom-full mb-2 z-50
             w-64 rounded-xl px-3 py-2.5 text-[11px] leading-relaxed
             bg-white dark:bg-slate-800
             border border-slate-200 dark:border-slate-700
             text-slate-600 dark:text-slate-300
             shadow-xl"
         >
-          {/* Flecha */}
+          {/* Flecha alineada a la derecha */}
           <span
-            className="absolute left-1/2 -translate-x-1/2 top-full
+            className="absolute right-2 top-full
               border-[5px] border-transparent
               border-t-slate-200 dark:border-t-slate-700"
           />
           <span
-            className="absolute left-1/2 -translate-x-1/2 top-full mt-[-1px]
+            className="absolute right-[9px] top-full mt-[-1px]
               border-[4px] border-transparent
               border-t-white dark:border-t-slate-800"
           />
@@ -346,12 +346,231 @@ function DonutChart({
   );
 }
 
+// ─── Exportar a Excel (hoja única con estilos pastel) ────────────────────────
+
+type ColFmt = "text" | "money" | "number" | "percent";
+
+async function exportarExcel(data: DatosAnalisis, anio: number) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Hydra";
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet(`Análisis ${anio}`, {
+    pageSetup: { fitToPage: true, fitToWidth: 1, orientation: "landscape" },
+  });
+
+  // ── Anchos de columna ──
+  ws.columns = [
+    { width: 30 }, { width: 22 }, { width: 22 },
+    { width: 22 }, { width: 22 }, { width: 22 },
+  ];
+
+  // ── Paleta pastel profesional (ARGB) ──
+  const C = {
+    titleBg:     "FF1C3D5A",   // azul oscuro navy
+    titleText:   "FFFFFFFF",
+    subtitleBg:  "FF253F5E",
+    subtitleText:"FFB0C4D8",
+    sectionBg:   "FFDBEAFE",   // blue-100 pastel
+    sectionText: "FF1E40AF",   // blue-800
+    headerBg:    "FFE0F2FE",   // sky-100 pastel
+    headerText:  "FF0369A1",   // sky-700
+    evenBg:      "FFFFFFFF",
+    oddBg:       "FFF8FAFC",   // slate-50
+    dataText:    "FF1E293B",   // slate-800
+    border:      "FFE2E8F0",   // slate-200
+    mutedText:   "FF94A3B8",
+  };
+
+  const thin = (argb: string) => ({ style: "thin" as const, color: { argb } });
+  const borders = (argb: string) => ({
+    top: thin(argb), bottom: thin(argb),
+    left: thin(argb), right: thin(argb),
+  });
+
+  const NCOLS = 6;
+  let r = 1;
+
+  // ── Título principal ──
+  ws.mergeCells(r, 1, r, NCOLS);
+  const tCell = ws.getCell(r, 1);
+  tCell.value = `HYDRA  ·  Análisis de Datos ${anio}`;
+  tCell.font  = { bold: true, size: 15, color: { argb: C.titleText }, name: "Calibri" };
+  tCell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: C.titleBg } };
+  tCell.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(r).height = 40;
+  r++;
+
+  ws.mergeCells(r, 1, r, NCOLS);
+  const stCell = ws.getCell(r, 1);
+  stCell.value = `Generado el ${new Date().toLocaleDateString("es-MX", { dateStyle: "full" })}`;
+  stCell.font  = { size: 10, italic: true, color: { argb: C.subtitleText } };
+  stCell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: C.subtitleBg } };
+  stCell.alignment = { horizontal: "center", vertical: "middle" };
+  ws.getRow(r).height = 22;
+  r++;
+  r++; // espacio
+
+  // ── Helper: sección ──
+  function section(
+    title: string,
+    headers: string[],
+    rows: (string | number | null)[][],
+    fmts: ColFmt[] = [],
+  ) {
+    const nc = headers.length;
+
+    // Cabecera de sección
+    ws.mergeCells(r, 1, r, Math.max(nc, 2));
+    const sc = ws.getCell(r, 1);
+    sc.value = title.toUpperCase();
+    sc.font  = { bold: true, size: 10, color: { argb: C.sectionText }, name: "Calibri" };
+    sc.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: C.sectionBg } };
+    sc.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+    ws.getRow(r).height = 26;
+    r++;
+
+    // Encabezados de columna
+    for (let c = 0; c < nc; c++) {
+      const cell = ws.getCell(r, c + 1);
+      cell.value = headers[c];
+      cell.font  = { bold: true, size: 10, color: { argb: C.headerText } };
+      cell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: C.headerBg } };
+      cell.border = borders(C.border);
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+    }
+    ws.getRow(r).height = 22;
+    r++;
+
+    // Filas de datos
+    if (!rows.length) {
+      ws.mergeCells(r, 1, r, nc);
+      const ec = ws.getCell(r, 1);
+      ec.value = "Sin datos disponibles";
+      ec.font  = { size: 10, italic: true, color: { argb: C.mutedText } };
+      ec.alignment = { horizontal: "center", vertical: "middle" };
+      ws.getRow(r).height = 20;
+      r++;
+    } else {
+      rows.forEach((row, ri) => {
+        const isEven = ri % 2 === 0;
+        const bg = isEven ? C.evenBg : C.oddBg;
+        row.forEach((val, ci) => {
+          const cell = ws.getCell(r, ci + 1);
+          const fmt = fmts[ci] ?? "text";
+          cell.value = val;
+          cell.font  = { size: 10, color: { argb: C.dataText } };
+          cell.fill  = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };
+          cell.border = borders(C.border);
+          if (fmt === "money")   { cell.numFmt = '"$"#,##0.00'; cell.alignment = { horizontal: "right" }; }
+          else if (fmt === "number")  { cell.numFmt = "#,##0.##"; cell.alignment = { horizontal: "right" }; }
+          else if (fmt === "percent") { cell.numFmt = '0.00"%"';  cell.alignment = { horizontal: "right" }; }
+          else { cell.alignment = { horizontal: "left", indent: 1 }; }
+        });
+        ws.getRow(r).height = 20;
+        r++;
+      });
+    }
+    r++; // separador
+  }
+
+  // ── Secciones ──
+
+  section("Indicadores Clave (KPIs)",
+    ["Indicador", "Valor"],
+    [
+      ["Total Socios",           data.kpis.totalSocios],
+      ["Contratos Activos",      data.kpis.totalContratos],
+      ["Recaudado Este Mes",     data.kpis.recaudacionMes],
+      [`Ingresos ${anio}`,       data.kpis.ingresosTotalesAnio],
+      ["Recibos Pendientes",     data.kpis.recibosPendientes],
+      [`Asambleas ${anio}`,      data.kpis.asambleasEsteAnio],
+    ],
+    ["text", "number"],
+  );
+
+  section("Recaudación Mensual · Últimos 12 meses",
+    ["Mes", "Emitido ($)", "Cobrado ($)", "Tasa Cobranza (%)"],
+    data.recaudacion.map((r) => [r.mes, r.emitido, r.cobrado, r.tasaCobranza]),
+    ["text", "money", "money", "percent"],
+  );
+
+  section("Consumo de Agua · m³ por mes",
+    ["Mes", "Consumo (m³)"],
+    data.consumo.map((c) => [c.mes, c.consumoM3]),
+    ["text", "number"],
+  );
+
+  section("Top 10 Consumidores",
+    ["Folio", "Nombre", "Consumo Acumulado (m³)"],
+    data.topConsumidores.map((t) => [t.folio, t.nombre, t.consumoM3]),
+    ["text", "text", "number"],
+  );
+
+  section("Estado de Recibos",
+    ["Estado", "Cantidad", "Monto Total ($)"],
+    data.distribucionRecibos.map((d) => [d.label, d.count, d.monto]),
+    ["text", "number", "money"],
+  );
+
+  section("Ingresos por Tipo de Concepto",
+    ["Concepto", "Monto Cobrado ($)"],
+    data.ingresosPorConcepto.map((i) => [i.label, i.monto]),
+    ["text", "money"],
+  );
+
+  section("Asistencia a Asambleas",
+    ["Asamblea", "Presentes", "Ausentes", "Justificados"],
+    data.asistenciaAsambleas.map((a) => [a.titulo, a.presentes, a.ausentes, a.justificados]),
+    ["text", "number", "number", "number"],
+  );
+
+  section("Cooperaciones Mayores por Estado",
+    ["Estado", "Planes", "Monto Total ($)"],
+    data.cooperacionesPorEstado.map((c) => [c.label, c.count, c.montoTotal]),
+    ["text", "number", "money"],
+  );
+
+  section("Inventario por Categoría",
+    ["Categoría", "Óptimo", "Mínimo", "Crítico"],
+    data.stockPorCategoria.map((s) => [s.label, s.optimo, s.minimo, s.critico]),
+    ["text", "number", "number", "number"],
+  );
+
+  section("Cargos de Asamblea · Generados vs Cobrados",
+    ["Mes", "Generados", "Cobrados"],
+    data.cargosPorMes.map((c) => [c.mes, c.generados, c.cobrados]),
+    ["text", "number", "number"],
+  );
+
+  // ── Descargar ──
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `hydra-analisis-${anio}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function AnalisisDatosPage() {
   const dark = useTheme();
   const tk   = themeTokens(dark);
   const { data, loading } = useData(obtenerDatosAnalisis, defaultData);
+  const [exporting, setExporting] = useState(false);
+  const anio = new Date().getFullYear();
+
+  async function handleExport() {
+    setExporting(true);
+    try { await exportarExcel(data, anio); }
+    finally { setExporting(false); }
+  }
 
   const {
     kpis, recaudacion, consumo, topConsumidores,
@@ -359,8 +578,6 @@ export default function AnalisisDatosPage() {
     asistenciaAsambleas, stockPorCategoria,
     cooperacionesPorEstado, cargosPorMes,
   } = data;
-
-  const anio = new Date().getFullYear();
 
   // Props comunes para ejes
   const axisProps = {
@@ -396,13 +613,33 @@ export default function AnalisisDatosPage() {
             Análisis de Datos
           </h2>
         </div>
-        <span
-          className="text-[11px] text-slate-500 border border-slate-200 dark:border-slate-700
-            rounded-full px-3 py-1 hidden sm:inline-flex items-center gap-1.5"
-        >
-          <span className="material-symbols-outlined text-[13px]">calendar_today</span>
-          Últimos 12 meses · {anio}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            className="text-[11px] text-slate-500 border border-slate-200 dark:border-slate-700
+              rounded-full px-3 py-1 hidden sm:inline-flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[13px]">calendar_today</span>
+            Últimos 12 meses · {anio}
+          </span>
+
+          <button
+            onClick={handleExport}
+            disabled={loading || exporting}
+            title="Exportar todos los datos a Excel"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium
+              bg-emerald-50 dark:bg-emerald-500/10
+              text-emerald-700 dark:text-emerald-400
+              border border-emerald-200 dark:border-emerald-500/30
+              hover:bg-emerald-100 dark:hover:bg-emerald-500/20
+              transition-colors duration-150
+              disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span className="material-symbols-outlined text-[15px]">
+              {exporting ? "hourglass_empty" : "download"}
+            </span>
+            {exporting ? "Generando..." : "Excel"}
+          </button>
+        </div>
       </header>
 
       {/* ── Contenido ──────────────────────────────────────────────────────── */}
