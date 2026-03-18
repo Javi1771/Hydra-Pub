@@ -175,6 +175,7 @@ export default function LecturasPage() {
       consumo_total:           Math.round((stats.consumo_total + totalLocal) * 100) / 100,
       consumo_promedio:        stats.consumo_promedio,
       lecturas_hoy:            stats.lecturas_hoy + localHoy.length,
+      lecturas_mes:            stats.lecturas_mes + localMes.length,
       total_medidores_activos: stats.total_medidores_activos,
     };
   }, [stats, locales]);
@@ -404,9 +405,9 @@ export default function LecturasPage() {
 
           <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
             <div className="absolute -right-6 -top-6 w-24 h-24 bg-violet-500/8 dark:bg-violet-500/12 rounded-full blur-[40px] group-hover:bg-violet-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Lecturas hoy</p>
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Lecturas del mes</p>
             <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">
-              {statsDisplay.lecturas_hoy}
+              {statsDisplay.lecturas_mes}
               <span className="text-base font-normal text-slate-400">
                 {" "}/ {statsDisplay.total_medidores_activos}
               </span>

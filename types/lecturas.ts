@@ -89,6 +89,7 @@ export interface EstadisticasLecturas {
   consumo_promedio: number;        // m³ promedio del mes (registros sincronizados)
   consumo_total: number;           // m³ total del mes (sincronizados)
   lecturas_hoy: number;            // registros sincronizados hoy
+  lecturas_mes: number;            // registros sincronizados este mes
   total_medidores_activos: number; // proxy de total de socios
 }
 
