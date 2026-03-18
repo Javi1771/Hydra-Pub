@@ -21,6 +21,41 @@ export interface CorteCajaGuardado {
   fecha_corte:   string | null;
 }
 
+// ─── obtenerPeriodosDisponibles ───────────────────────────────────────────────
+
+/**
+ * Devuelve los periodos seleccionables:
+ *  - El mes actual (siempre incluido, para poder crear el corte)
+ *  - Todos los periodos que ya tienen corte guardado en BD
+ * Ordenados de más reciente a más antiguo, sin duplicados.
+ */
+export async function obtenerPeriodosDisponibles(): Promise<
+  { value: string; label: string }[]
+> {
+  const now = new Date();
+  const periodoActual = new Date(now.getFullYear(), now.getMonth(), 1)
+    .toISOString()
+    .slice(0, 10);
+
+  const supabase = await createClient();
+
+  const { data } = await supabase
+    .from("cortes_caja")
+    .select("periodo")
+    .order("periodo", { ascending: false });
+
+  const guardados: string[] = (data ?? []).map((r: any) => r.periodo as string);
+
+  // Unir el actual (primero) con los guardados; eliminar duplicados
+  const todos = Array.from(new Set([periodoActual, ...guardados]));
+
+  return todos.map((value) => {
+    const d = new Date(value + "T00:00:00");
+    const label = d.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+    return { value, label: label.charAt(0).toUpperCase() + label.slice(1) };
+  });
+}
+
 // ─── obtenerResumenPagos ──────────────────────────────────────────────────────
 
 /**

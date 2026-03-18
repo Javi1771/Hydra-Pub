@@ -5,6 +5,7 @@ import { useData } from "@/lib/use-data";
 import {
   obtenerResumenPagos,
   obtenerCorteCaja,
+  obtenerPeriodosDisponibles,
   guardarCorteCaja,
 } from "./actions";
 import type { ResumenPagos, CorteCajaGuardado } from "./actions";
@@ -13,21 +14,6 @@ import { Alert } from "@/components/ui/alert";
 import { Select } from "@/components/ui/select";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-/** Genera los últimos 12 meses como opciones YYYY-MM-DD. */
-function generarPeriodos(): { value: string; label: string }[] {
-  const periodos: { value: string; label: string }[] = [];
-  const hoy = new Date();
-  for (let i = 0; i < 12; i++) {
-    const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
-    const value = d.toISOString().slice(0, 10);
-    const label = d.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
-    periodos.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
-  }
-  return periodos;
-}
-
-const PERIODOS = generarPeriodos();
 
 function periodoActual(): string {
   const d = new Date();
@@ -120,6 +106,7 @@ function DiffBadge({ diff }: { diff: number }) {
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function CorteDeCajaPage() {
+  const [periodos, setPeriodos]         = useState<{ value: string; label: string }[]>([]);
   const [periodo, setPeriodo]           = useState(periodoActual);
   const [corte, setCorte]               = useState<CorteCajaGuardado | null>(null);
   const [efectivoCaja, setEfectivoCaja] = useState("");
@@ -128,6 +115,11 @@ export default function CorteDeCajaPage() {
   const [errorMsg, setErrorMsg]         = useState<string | null>(null);
   const [savedMsg, setSavedMsg]         = useState(false);
   const [isPending, startTransition]    = useTransition();
+
+  // Cargar periodos disponibles al montar
+  useEffect(() => {
+    obtenerPeriodosDisponibles().then(setPeriodos);
+  }, []);
 
   const { data: resumen, loading, reload } = useData(
     () => obtenerResumenPagos(periodo),
@@ -173,9 +165,13 @@ export default function CorteDeCajaPage() {
         setErrorMsg(result.error ?? "Error al guardar.");
       } else {
         setSavedMsg(true);
-        // Re-fetch para actualizar fecha_corte
-        const updated = await obtenerCorteCaja(periodo);
+        // Re-fetch corte y refrescar lista de periodos (el actual ya tiene corte)
+        const [updated, nuevos] = await Promise.all([
+          obtenerCorteCaja(periodo),
+          obtenerPeriodosDisponibles(),
+        ]);
         setCorte(updated);
+        setPeriodos(nuevos);
       }
     });
   }
@@ -219,7 +215,7 @@ export default function CorteDeCajaPage() {
               value={periodo}
               onChange={(e) => setPeriodo(e.target.value)}
             >
-              {PERIODOS.map((p) => (
+              {periodos.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
                 </option>
