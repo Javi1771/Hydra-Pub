@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export function ModalBackdrop({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 backdrop-blur-md px-4 py-8">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 backdrop-blur-md px-3 py-4 sm:px-4 sm:py-8">
       {children}
     </div>
   );
@@ -87,7 +87,7 @@ export function ModalHeader({
   variant = "primary",
 }: ModalHeaderProps) {
   return (
-    <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-white/[0.06]">
+    <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 dark:border-white/[0.06]">
       <div className="flex items-center gap-3.5">
         <div
           className={cn(
@@ -136,7 +136,7 @@ export function ModalFooter({ children, attached }: ModalFooterProps) {
       className={cn(
         "flex items-center gap-3 border-t border-slate-100 dark:border-white/[0.06]",
         attached
-          ? "-mx-6 -mb-5 mt-5 rounded-b-2xl bg-slate-50/70 dark:bg-white/[0.02] px-6 py-4 justify-end"
+          ? "-mx-4 sm:-mx-6 -mb-4 sm:-mb-5 mt-4 sm:mt-5 rounded-b-2xl bg-slate-50/70 dark:bg-white/[0.02] px-4 sm:px-6 py-3 sm:py-4 justify-end flex-wrap gap-2"
           : "pt-4"
       )}
     >

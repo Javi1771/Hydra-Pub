@@ -166,12 +166,12 @@ export default function CorteDeCajaPage() {
   return (
     <>
       {/* ── Header sticky ──────────────────────────────────────────────────── */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">
               point_of_sale
@@ -187,7 +187,7 @@ export default function CorteDeCajaPage() {
       </header>
 
       {/* ── Contenido ──────────────────────────────────────────────────────── */}
-      <div className="flex-1 p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         {/* A) Selector de periodo */}
         <div className="glass-panel rounded-2xl p-4 flex items-center gap-4">
@@ -217,7 +217,7 @@ export default function CorteDeCajaPage() {
         </div>
 
         {/* B) Stat cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
           <StatCard
             icon="payments"
             label="Efectivo"

@@ -63,7 +63,8 @@ export const metadata: Metadata = {
     images: ["/opengraph-image"],
   },
   icons: {
-    icon: "/logos/logo_hydra_modo_oscuro.png",
+    icon: "/favicon.ico",
+    shortcut: "/favicon.ico",
     apple: "/logos/logo_hydra_modo_oscuro.png",
   },
 };
@@ -76,7 +77,6 @@ export default function RootLayout({
   return (
     <html lang="es" translate="no" suppressHydrationWarning>
       {/* Material Symbols: link con precedence para que React 19 lo eleve al <head> */}
-      {/* eslint-disable-next-line @next/next/no-page-custom-font */}
       <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
       {/* eslint-disable-next-line @next/next/no-page-custom-font */}
       <link

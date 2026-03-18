@@ -164,12 +164,12 @@ export default function AlmacenPage() {
   return (
     <>
       {/* ── Header sticky ── */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">inventory_2</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Almacén</span>
@@ -179,33 +179,37 @@ export default function AlmacenPage() {
           </h2>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button variant="outline" onClick={() => setEntradaOpen(true)}>
-            <svg className="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Entrada — icono sólo en móvil, texto en sm+ */}
+          <Button variant="outline" onClick={() => setEntradaOpen(true)}
+            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Entrada">
+            <svg className="h-4 w-4 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 9V5.25A2.25 2.25 0 0110.5 3h6a2.25 2.25 0 012.25 2.25v13.5A2.25 2.25 0 0116.5 21h-6a2.25 2.25 0 01-2.25-2.25V15m-3 0l3 3m0 0l3-3m-3 3H2.25" />
             </svg>
-            Registrar Entrada
+            <span className="hidden sm:inline">Entrada</span>
           </Button>
-          <Button variant="outline" onClick={() => setSalidaOpen(true)}>
-            <svg className="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          {/* Salida — icono sólo en móvil, texto en sm+ */}
+          <Button variant="outline" onClick={() => setSalidaOpen(true)}
+            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Salida">
+            <svg className="h-4 w-4 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
             </svg>
-            Registrar Salida
+            <span className="hidden sm:inline">Salida</span>
           </Button>
           <Button onClick={() => setNuevoOpen(true)}>
-            <svg className="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+            <svg className="mr-0 sm:mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
             </svg>
-            Registrar Material
+            <span className="hidden sm:inline">Registrar Material</span>
           </Button>
         </div>
       </header>
 
       {/* ── Contenido ── */}
-      <div className="flex-1 p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         {/* ── Stats cards ── */}
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
           {/* Total */}
           <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group">
             <div className="absolute -right-4 -top-4 w-20 h-20 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[30px] group-hover:bg-blue-500/15 transition-all duration-500" />
@@ -240,13 +244,13 @@ export default function AlmacenPage() {
         </div>
 
         {/* ── Tabs ── */}
-        <div className="border-b border-slate-200 dark:border-white/[0.06]">
-          <nav className="-mb-px flex gap-6">
+        <div className="border-b border-slate-200 dark:border-white/[0.06] overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+          <nav className="-mb-px flex gap-4 sm:gap-6 min-w-max">
             {(["inventario", "entradas", "historial", "kardex"] as const).map((t) => (
               <button
                 key={t}
                 onClick={() => handleTabChange(t)}
-                className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
+                className={`pb-3 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
                   tab === t
                     ? "border-[var(--color-neon-cyan)] text-slate-900 dark:text-white"
                     : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
@@ -254,7 +258,7 @@ export default function AlmacenPage() {
               >
                 {t === "inventario" ? "Inventario"
                   : t === "entradas" ? "Entradas"
-                  : t === "historial" ? "Historial de Salidas"
+                  : t === "historial" ? "Salidas"
                   : "Kardex"}
                 <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                   tab === t
@@ -314,7 +318,7 @@ export default function AlmacenPage() {
             {/* Tabla inventario */}
             <div className="glass-panel overflow-hidden rounded-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-sm min-w-[560px]">
                   <thead>
                     <tr className="border-b border-[var(--panel-border)] bg-slate-50 dark:bg-white/[0.03]">
                       <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Código</th>
@@ -463,7 +467,7 @@ export default function AlmacenPage() {
             {/* Tabla entradas */}
             <div className="glass-panel overflow-hidden rounded-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-sm min-w-[520px]">
                   <thead>
                     <tr className="border-b border-[var(--panel-border)] bg-slate-50 dark:bg-white/[0.03]">
                       <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Material</th>
@@ -618,7 +622,7 @@ export default function AlmacenPage() {
             {/* Tabla historial */}
             <div className="glass-panel overflow-hidden rounded-xl">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-sm min-w-[620px]">
                   <thead>
                     <tr className="border-b border-[var(--panel-border)] bg-slate-50 dark:bg-white/[0.03]">
                       <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Material</th>

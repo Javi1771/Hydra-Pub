@@ -61,12 +61,12 @@ export default function ContratosPage() {
   return (
     <>
       {/* ── Header sticky ── */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">description</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Contratos</span>
@@ -76,13 +76,15 @@ export default function ContratosPage() {
           </h2>
         </div>
 
-        <Button onClick={handleOpenModal} isLoading={actionPending}>
-          Nuevo contrato
-        </Button>
+        <div className="shrink-0">
+          <Button onClick={handleOpenModal} isLoading={actionPending}>
+            Nuevo contrato
+          </Button>
+        </div>
       </header>
 
       {/* ── Contenido ── */}
-      <div className="flex-1 p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-3">
@@ -119,7 +121,8 @@ export default function ContratosPage() {
 
         {/* Tabla de contratos */}
         <div className="glass-panel overflow-hidden rounded-xl">
-          <table className="w-full text-left text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm min-w-[700px]">
             <thead>
               <tr className="border-b border-[var(--panel-border)] bg-slate-50 dark:bg-white/[0.03]">
                 <th className="px-4 py-3 text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Contrato</th>
@@ -204,6 +207,7 @@ export default function ContratosPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 

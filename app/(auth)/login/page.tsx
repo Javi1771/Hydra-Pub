@@ -231,12 +231,12 @@ export default function LoginPage() {
         <Image
           src="/logos/logo_hydra_modo_oscuro.png"
           alt="Hydra by TRINIUM"
-          width={440}
-          height={186}
+          width={520}
+          height={220}
           priority
-          className="w-[320px] xl:w-[400px] h-auto"
+          className="w-[360px] xl:w-[460px] 2xl:w-[500px] h-auto"
           style={{
-            filter: 'drop-shadow(0 0 40px rgba(41,182,246,.38)) drop-shadow(0 6px 24px rgba(0,0,0,.50))',
+            filter: 'drop-shadow(0 0 55px rgba(41,182,246,.45)) drop-shadow(0 8px 32px rgba(0,0,0,.55))',
           }}
         />
 
@@ -271,23 +271,30 @@ export default function LoginPage() {
           FORM — panel derecho (blanco/oscuro según tema)
       ══════════════════════════════════════════════════════════ */}
       <div
-        className="hyd-form-wrap absolute inset-0 flex items-center overflow-y-auto
-          justify-center
+        className="hyd-form-wrap absolute inset-0 flex overflow-y-auto
+          justify-center items-start
           lg:justify-end lg:items-center
-          px-6 py-16
+          px-6 pt-10 pb-10
           lg:pr-[5%] lg:pl-0"
         style={{ zIndex: 10 }}
       >
-        {/* Logo móvil */}
-        <div className="lg:hidden absolute top-8 left-1/2 -translate-x-1/2 z-10">
-          <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={180} height={76}
-            className="hidden dark:block w-44 h-auto" />
-          <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={180} height={76}
-            className="block dark:hidden w-44 h-auto" />
-        </div>
+        {/* Columna que contiene logo móvil + card, apilados verticalmente */}
+        <div className="w-full max-w-[410px] flex flex-col items-center gap-7 lg:block">
+
+          {/* Logo móvil — flujo normal, sin absolute, no se superpone */}
+          <div className="lg:hidden shrink-0 pt-4">
+            <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
+              className="hidden dark:block w-[200px] sm:w-[240px] h-auto mx-auto"
+              style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.45))' }}
+            />
+            <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
+              className="block dark:hidden w-[200px] sm:w-[240px] h-auto mx-auto"
+              style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.18))' }}
+            />
+          </div>
 
         {/* ── Card glassmórfico ──────────────────────── */}
-        <div className="w-full max-w-[410px]">
+        <div className="w-full">
           <div
             className="hyd-card relative rounded-3xl p-10
               bg-white/85 dark:bg-[#0d1929]/80
@@ -337,6 +344,7 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
+        </div>{/* fin columna wrapper móvil */}
       </div>
     </div>
   );

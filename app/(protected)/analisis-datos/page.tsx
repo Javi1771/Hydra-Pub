@@ -281,8 +281,9 @@ function DonutChart({
   formatValue: (v: any, item: any) => string;
 }) {
   return (
-    <div className="flex items-center justify-center gap-6 h-60">
-      <ResponsiveContainer width="50%" height="100%">
+    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 min-h-[180px] sm:h-60">
+      <div className="w-full sm:w-1/2 h-44 sm:h-full">
+      <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
             data={data}
@@ -322,9 +323,10 @@ function DonutChart({
           />
         </PieChart>
       </ResponsiveContainer>
+      </div>
 
       {/* Leyenda lateral */}
-      <div className="flex flex-col justify-center gap-2.5 min-w-[145px]">
+      <div className="flex sm:flex-col flex-row flex-wrap justify-center gap-x-4 gap-y-2 sm:gap-2.5 sm:min-w-[145px]">
         {data.map((item) => (
           <div key={item.label} className="flex items-center gap-2">
             <span
@@ -595,12 +597,12 @@ export default function AnalisisDatosPage() {
     <>
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <header
-        className="w-full h-[68px] flex items-center justify-between px-8
+        className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
           border-b border-slate-200 dark:border-white/[0.06]
           bg-white dark:bg-[#0d1117]
           sticky top-0 z-30 shrink-0"
       >
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">
               bar_chart
@@ -613,7 +615,7 @@ export default function AnalisisDatosPage() {
             Análisis de Datos
           </h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <span
             className="text-[11px] text-slate-500 border border-slate-200 dark:border-slate-700
               rounded-full px-3 py-1 hidden sm:inline-flex items-center gap-1.5"
@@ -643,7 +645,7 @@ export default function AnalisisDatosPage() {
       </header>
 
       {/* ── Contenido ──────────────────────────────────────────────────────── */}
-      <div className="flex-1 p-6 md:p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">

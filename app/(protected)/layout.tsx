@@ -31,7 +31,7 @@ export default async function ProtectedLayout({
   }
 
   return (
-    <div className="flex h-screen overflow-hidden selection:bg-[var(--color-neon-cyan)] selection:text-slate-900 transition-colors duration-300">
+    <div className="flex h-screen overflow-hidden selection:bg-[var(--color-neon-cyan)] selection:text-slate-900 transition-colors duration-300 relative">
 <SidebarShell
         usuario={{
           nombre: usuario.nombre,

@@ -38,13 +38,13 @@ export default async function DashboardPage() {
       </Suspense>
 
       {/* Top Bar */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
         {/* ── Izquierda: contexto de página ── */}
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">grid_view</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Dashboard</span>
@@ -58,10 +58,12 @@ export default async function DashboardPage() {
         </div>
 
         {/* ── Derecha: info funcional ── */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 shrink-0">
 
-          {/* Fecha actual */}
-          <HeaderDate />
+          {/* Fecha actual — oculta en móvil */}
+          <div className="hidden sm:flex">
+            <HeaderDate />
+          </div>
 
           {/* Rol del usuario */}
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg
@@ -75,8 +77,8 @@ export default async function DashboardPage() {
             </span>
           </div>
 
-          {/* Separador */}
-          <div className="w-px h-5 bg-slate-200 dark:bg-white/10" />
+          {/* Separador — oculto en móvil */}
+          <div className="hidden sm:block w-px h-5 bg-slate-200 dark:bg-white/10" />
 
           {/* Notificaciones */}
           <button className="relative w-9 h-9 flex items-center justify-center rounded-lg
@@ -97,7 +99,7 @@ export default async function DashboardPage() {
       </header>
 
       {/* Dashboard Content */}
-      <div className="flex-1 p-8 space-y-8">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8">
         {/* Stats Cards Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {/* Card 1 */}
@@ -161,12 +163,12 @@ export default async function DashboardPage() {
 
         {/* Chart Section */}
         <div className="glass-panel rounded-2xl p-8">
-          <div className="flex justify-between items-center mb-8">
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
             <div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Resumen de rendimiento</h3>
               <p className="text-slate-500 dark:text-slate-400 text-sm">Tráfico vs. Conversiones — últimos 30 días</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 shrink-0">
               <button className="px-4 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-[var(--glass-panel-border)] transition">Semana</button>
               <button className="px-4 py-1.5 text-xs font-medium rounded-lg bg-[var(--color-primary)] text-white">Mes</button>
             </div>

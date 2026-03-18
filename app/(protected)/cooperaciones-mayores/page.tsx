@@ -168,12 +168,12 @@ export default function CooperacionesMayoresPage() {
   return (
     <>
       {/* ── Header sticky ─────────────────────────────────────────────────── */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">handshake</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Cooperaciones</span>
@@ -185,7 +185,7 @@ export default function CooperacionesMayoresPage() {
       </header>
 
       {/* ── Content ────────────────────────────────────────────────────────── */}
-      <div className="flex-1 p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         <Alert variant="info">
           Los pagos se registran aquí de forma manual. Las cooperaciones menores (&lt;$1,000) se

@@ -164,29 +164,32 @@ export default function RecibosPage() {
   return (
     <>
       {/* ── Header sticky ─────────────────────────────────────────────────── */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">receipt_long</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Recibos</span>
           </div>
           <h2 className="text-[17px] font-semibold leading-none text-slate-800 dark:text-white">
-            Consulta y gestiona los recibos
+            <span className="hidden sm:inline">Consulta y gestiona los recibos</span>
+            <span className="sm:hidden">Recibos</span>
           </h2>
         </div>
 
-        <Button onClick={() => setGenerandoPDF(true)}>
-          <span className="material-symbols-outlined text-[16px] mr-2">picture_as_pdf</span>
-          Generar PDFs
-        </Button>
+        <div className="shrink-0">
+          <Button onClick={() => setGenerandoPDF(true)}>
+            <span className="material-symbols-outlined text-[16px] mr-0 sm:mr-2">picture_as_pdf</span>
+            <span className="hidden sm:inline">Generar PDFs</span>
+          </Button>
+        </div>
       </header>
 
       {/* ── Content ────────────────────────────────────────────────────────── */}
-      <div className="flex-1 p-8 space-y-6">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6">
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -376,7 +379,7 @@ export default function RecibosPage() {
         ) : (
           <div className="glass-panel overflow-hidden rounded-2xl">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm min-w-[640px]">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-white/5">
                     <th className="text-left px-6 py-3 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Socio</th>

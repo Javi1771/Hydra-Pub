@@ -122,37 +122,36 @@ export default function AsambleasPage() {
     <div className="flex flex-col h-full min-h-0">
 
       {/* ── Header ── */}
-      <header className="flex items-center justify-between px-6 py-4 shrink-0
-        border-b border-gray-100 dark:border-slate-700/80
-        bg-white dark:bg-slate-900">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-              style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
-              <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                  d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0" />
-              </svg>
-            </div>
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">Asambleas</h1>
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
+        border-b border-slate-200 dark:border-white/[0.06]
+        bg-white dark:bg-[#0d1117]
+        sticky top-0 z-30 transition-colors shrink-0">
+
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">groups</span>
+            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Asambleas</span>
           </div>
-          <p className="text-sm text-gray-400 dark:text-slate-500 mt-0.5 pl-10.5">
-            Gestión de juntas comunitarias y control de asistencia
-          </p>
+          <h2 className="text-[17px] font-semibold leading-none text-slate-800 dark:text-white">
+            Juntas Comunitarias
+          </h2>
         </div>
-        <button
-          onClick={() => setNuevaOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white
-            shadow-sm hover:shadow-md hover:-translate-y-px active:translate-y-0 transition-all duration-150"
-          style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
-          </svg>
-          Nueva Asamblea
-        </button>
+
+        <div className="shrink-0">
+          <button
+            onClick={() => setNuevaOpen(true)}
+            className="flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-sm font-semibold text-white
+              shadow-sm hover:shadow-md hover:-translate-y-px active:translate-y-0 transition-all duration-150"
+            style={{ background: 'linear-gradient(135deg,#0A4F6F,#0EA5E9)' }}>
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+            </svg>
+            <span className="hidden sm:inline">Nueva Asamblea</span>
+          </button>
+        </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5">
 
         {/* ── Stats ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -340,10 +340,10 @@ export default function ApiTesterPage() {
   return (
     <>
       {/* Header */}
-      <header className="w-full h-[68px] flex items-center justify-between px-8
+      <header className="w-full h-[68px] flex items-center justify-between px-4 sm:px-8
         border-b border-slate-200 dark:border-white/[0.06]
         bg-white dark:bg-[#0d1117] sticky top-0 z-30 shrink-0">
-        <div className="flex flex-col justify-center gap-0.5">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400">api</span>
             <span className="text-[11px] font-medium text-slate-400 uppercase tracking-widest">Desarrollo</span>
@@ -352,12 +352,12 @@ export default function ApiTesterPage() {
             Portal Ciudadano · API Tester
           </h2>
         </div>
-        <span className="text-xs text-amber-500 font-medium px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700">
+        <span className="shrink-0 text-xs text-amber-500 font-medium px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700">
           Solo para pruebas
         </span>
       </header>
 
-      <div className="flex-1 p-8 space-y-4 max-w-4xl mx-auto w-full">
+      <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-4 max-w-4xl mx-auto w-full">
 
         {/* ══════════════════════════════════════════
             BLOQUE A — AUTENTICACIÓN
