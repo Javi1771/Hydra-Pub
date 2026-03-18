@@ -48,8 +48,8 @@ const configuracionCampos: CampoConfig[] = [
   { nombre: "adeudoAnterior", x: 420, y: 655, size: 11, bold: false },
   { nombre: "recargos",       x: 133, y: 640, size: 11, bold: false },
   { nombre: "recargos",       x: 420, y: 641, size: 11, bold: false },
-  { nombre: "extras",         x: 133, y: 629, size: 7,  bold: false, maxWidth: 140 },
-  { nombre: "extras",         x: 420, y: 630, size: 7,  bold: false, maxWidth: 140 },
+  { nombre: "extras",         x: 133, y: 629, size: 9,  bold: false },
+  { nombre: "extras",         x: 420, y: 630, size: 9,  bold: false },
   { nombre: "faltaAsamblea",  x: 133, y: 618, size: 9,  bold: false },
   { nombre: "faltaAsamblea",  x: 420, y: 620, size: 9,  bold: false },
   { nombre: "drenaje",        x: 133, y: 605, size: 10, bold: false },
@@ -115,11 +115,11 @@ export async function generarRecibosPDF(
         consumoActual:  `$${recibo.consumoActual.toFixed(2)}`,
         adeudoAnterior: format(recibo.adeudoAnterior),
         recargos:       format(recibo.recargos),
-        extras:         recibo.cooperaciones.length > 0
-                          ? recibo.cooperaciones
-                              .map((c) => `${c.nombre}: $${c.monto.toFixed(2)}`)
-                              .join("\n")
-                          : (recibo.extras > 0 ? format(recibo.extras) : ""),
+        extras:         (() => {
+                          const totalCoop = recibo.cooperaciones.reduce((s, c) => s + c.monto, 0);
+                          const total = totalCoop + recibo.extras;
+                          return total > 0 ? `$${total.toFixed(2)}` : "";
+                        })(),
         faltaAsamblea:  format(recibo.faltaAsamblea),
         drenaje:        `$${recibo.drenaje.toFixed(2)}`,
         totalAPagar:    `$${recibo.total.toFixed(2)}`,
