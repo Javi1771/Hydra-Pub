@@ -164,8 +164,11 @@ export interface GuardarCorteInput {
 }
 
 /**
- * Upsert del corte de caja para el periodo dado.
- * Si `hayDiferencia` es true y `notas` está vacío → error de validación.
+ * Registra el corte de caja del periodo actual.
+ * Reglas:
+ *  - Solo se permite guardar el corte del mes en curso.
+ *  - Si el periodo ya tiene un corte guardado, no se puede modificar.
+ *  - Si `hayDiferencia` es true y `notas` está vacío → error de validación.
  */
 export async function guardarCorteCaja(
   data: GuardarCorteInput
@@ -173,6 +176,19 @@ export async function guardarCorteCaja(
   const { periodo, efectivoCaja, saldoBanco, notas, hayDiferencia } = data;
 
   if (!periodo) return { success: false, error: "Periodo requerido." };
+
+  // Validar que el periodo sea el mes actual (servidor)
+  const now = new Date();
+  const periodoActual = new Date(now.getFullYear(), now.getMonth(), 1)
+    .toISOString()
+    .slice(0, 10);
+
+  if (periodo !== periodoActual) {
+    return {
+      success: false,
+      error: "Solo puedes registrar el corte del periodo actual.",
+    };
+  }
 
   if (hayDiferencia && !notas.trim()) {
     return {
@@ -183,18 +199,29 @@ export async function guardarCorteCaja(
 
   const supabase = await createClient();
 
+  // Verificar si ya existe un corte para este periodo
+  const { data: existente } = await supabase
+    .from("cortes_caja")
+    .select("id")
+    .eq("periodo", periodo)
+    .maybeSingle();
+
+  if (existente) {
+    return {
+      success: false,
+      error: "Ya existe un corte guardado para este periodo. Los cortes no se pueden modificar.",
+    };
+  }
+
   const { error } = await supabase
     .from("cortes_caja")
-    .upsert(
-      {
-        periodo,
-        fecha_corte:   new Date().toISOString(),
-        efectivo_caja: efectivoCaja ? Number(efectivoCaja) : null,
-        saldo_banco:   saldoBanco   ? Number(saldoBanco)   : null,
-        notas:         notas.trim() || null,
-      },
-      { onConflict: "periodo" }
-    );
+    .insert({
+      periodo,
+      fecha_corte:   new Date().toISOString(),
+      efectivo_caja: efectivoCaja ? Number(efectivoCaja) : null,
+      saldo_banco:   saldoBanco   ? Number(saldoBanco)   : null,
+      notas:         notas.trim() || null,
+    });
 
   if (error) return { success: false, error: error.message };
 

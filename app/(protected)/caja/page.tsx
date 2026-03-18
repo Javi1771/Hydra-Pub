@@ -148,6 +148,11 @@ export default function CorteDeCajaPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodo]);
 
+  // Estado de bloqueo
+  const esPeriodoActual = periodo === periodoActual();
+  // Bloqueado si: es periodo pasado/futuro O ya tiene un corte guardado
+  const esBloqueado = !esPeriodoActual || corte !== null;
+
   // Diferencias derivadas
   const difEfectivo = parseFloat(efectivoCaja || "0") - resumen.efectivo.total;
   const difBanco    = parseFloat(saldoBanco   || "0") - resumen.total_banco;
@@ -268,8 +273,33 @@ export default function CorteDeCajaPage() {
           />
         </div>
 
-        {/* C) Panel de conciliación */}
-        <div className="glass-panel rounded-2xl p-6 space-y-5">
+        {/* C) Banner de estado de bloqueo */}
+        {esBloqueado && (
+          <div className={`flex items-start gap-3 rounded-xl px-4 py-3 border
+            ${corte !== null
+              ? "bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700/40 text-emerald-700 dark:text-emerald-300"
+              : "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/40 text-amber-700 dark:text-amber-300"
+            }`}>
+            <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">
+              {corte !== null ? "lock" : "history"}
+            </span>
+            <div>
+              <p className="text-sm font-semibold">
+                {corte !== null
+                  ? "Corte cerrado — solo lectura"
+                  : "Periodo anterior — solo lectura"}
+              </p>
+              <p className="text-xs mt-0.5 opacity-80">
+                {corte !== null
+                  ? "Este corte ya fue guardado y no puede modificarse."
+                  : "Solo puedes consultar cortes de periodos anteriores. Para registrar uno nuevo, selecciona el mes actual."}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* D) Panel de conciliación */}
+        <div className={`glass-panel rounded-2xl p-6 space-y-5 ${esBloqueado ? "opacity-90" : ""}`}>
 
           {/* Efectivo */}
           <div className="space-y-3">
@@ -290,18 +320,27 @@ export default function CorteDeCajaPage() {
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">
                   $
                 </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={efectivoCaja}
-                  onChange={(e) => setEfectivoCaja(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
-                    bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
-                    text-slate-900 dark:text-white font-mono
-                    focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
-                />
+                {esBloqueado ? (
+                  <div className="w-full rounded-lg border border-slate-200 dark:border-white/[0.06]
+                    bg-slate-50 dark:bg-white/[0.02] pl-7 pr-3 py-2 text-sm
+                    text-slate-600 dark:text-slate-300 font-mono flex items-center gap-1">
+                    {efectivoCaja || <span className="text-slate-400 dark:text-slate-600 text-xs">No registrado</span>}
+                    <span className="material-symbols-outlined text-[13px] text-slate-300 dark:text-slate-600 ml-auto">lock</span>
+                  </div>
+                ) : (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={efectivoCaja}
+                    onChange={(e) => setEfectivoCaja(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                      bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
+                      text-slate-900 dark:text-white font-mono
+                      focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
+                  />
+                )}
               </div>
               <DiffBadge diff={difEfectivo} />
             </div>
@@ -328,18 +367,27 @@ export default function CorteDeCajaPage() {
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">
                   $
                 </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={saldoBanco}
-                  onChange={(e) => setSaldoBanco(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
-                    bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
-                    text-slate-900 dark:text-white font-mono
-                    focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
-                />
+                {esBloqueado ? (
+                  <div className="w-full rounded-lg border border-slate-200 dark:border-white/[0.06]
+                    bg-slate-50 dark:bg-white/[0.02] pl-7 pr-3 py-2 text-sm
+                    text-slate-600 dark:text-slate-300 font-mono flex items-center gap-1">
+                    {saldoBanco || <span className="text-slate-400 dark:text-slate-600 text-xs">No registrado</span>}
+                    <span className="material-symbols-outlined text-[13px] text-slate-300 dark:text-slate-600 ml-auto">lock</span>
+                  </div>
+                ) : (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={saldoBanco}
+                    onChange={(e) => setSaldoBanco(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                      bg-white dark:bg-white/[0.03] pl-7 pr-3 py-2 text-sm
+                      text-slate-900 dark:text-white font-mono
+                      focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
+                  />
+                )}
               </div>
               <DiffBadge diff={difBanco} />
             </div>
@@ -354,31 +402,39 @@ export default function CorteDeCajaPage() {
               <h3 className="text-sm font-semibold text-slate-800 dark:text-white">
                 Notas / Observaciones
               </h3>
-              {hasDiff && (
+              {!esBloqueado && hasDiff && (
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400">
                   Requerido
                 </span>
               )}
             </div>
-            <textarea
-              value={notas}
-              onChange={(e) => setNotas(e.target.value)}
-              placeholder={
-                hasDiff
-                  ? "Obligatorio: explica la diferencia encontrada..."
-                  : "Opcional: observaciones del corte de caja..."
-              }
-              rows={3}
-              className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
-                bg-white dark:bg-white/[0.03] px-3 py-2 text-sm
-                text-slate-900 dark:text-white resize-none
-                focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40
-                placeholder:text-slate-400 dark:placeholder:text-slate-500"
-            />
+            {esBloqueado ? (
+              <div className="w-full rounded-lg border border-slate-200 dark:border-white/[0.06]
+                bg-slate-50 dark:bg-white/[0.02] px-3 py-2 text-sm
+                text-slate-600 dark:text-slate-300 min-h-[72px]">
+                {notas || <span className="text-slate-400 dark:text-slate-600 text-xs italic">Sin notas</span>}
+              </div>
+            ) : (
+              <textarea
+                value={notas}
+                onChange={(e) => setNotas(e.target.value)}
+                placeholder={
+                  hasDiff
+                    ? "Obligatorio: explica la diferencia encontrada..."
+                    : "Opcional: observaciones del corte de caja..."
+                }
+                rows={3}
+                className="w-full rounded-lg border border-slate-200 dark:border-white/[0.08]
+                  bg-white dark:bg-white/[0.03] px-3 py-2 text-sm
+                  text-slate-900 dark:text-white resize-none
+                  focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40
+                  placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              />
+            )}
           </div>
 
-          {/* D) Alert de diferencia */}
-          {hasDiff && (
+          {/* Alert de diferencia — solo cuando se puede editar */}
+          {!esBloqueado && hasDiff && (
             <Alert variant="warning">
               <span className="font-medium">Hay diferencias en este corte.</span>{" "}
               {Math.abs(difEfectivo) > 0.01 && (
@@ -396,14 +452,12 @@ export default function CorteDeCajaPage() {
             </Alert>
           )}
 
-          {/* Alert de éxito */}
+          {/* Alerts de estado */}
           {savedMsg && (
             <Alert variant="success">
               Corte guardado correctamente.
             </Alert>
           )}
-
-          {/* Alert de error */}
           {errorMsg && (
             <Alert variant="error">
               {errorMsg}
@@ -414,27 +468,36 @@ export default function CorteDeCajaPage() {
           <div className="flex items-center justify-between gap-4 pt-1">
             <p className="text-xs text-slate-400 dark:text-slate-500">
               {corte?.fecha_corte
-                ? `Último corte: ${formatFechaHora(corte.fecha_corte)}`
+                ? `Guardado: ${formatFechaHora(corte.fecha_corte)}`
                 : "Sin corte guardado para este periodo"}
             </p>
-            <button
-              type="button"
-              onClick={handleGuardar}
-              disabled={isPending}
-              className="flex items-center gap-2 px-5 py-2 rounded-lg
-                bg-[var(--color-primary)] hover:bg-[var(--color-primary)]/90
-                text-white text-sm font-semibold transition-colors
-                disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isPending ? (
-                <span className="material-symbols-outlined text-[16px] animate-spin">
-                  progress_activity
-                </span>
-              ) : (
-                <span className="material-symbols-outlined text-[16px]">save</span>
-              )}
-              {isPending ? "Guardando..." : "Guardar corte"}
-            </button>
+            {esBloqueado ? (
+              <div className="flex items-center gap-1.5 px-4 py-2 rounded-lg
+                bg-slate-100 dark:bg-white/[0.05]
+                text-slate-400 dark:text-slate-500 text-sm font-medium select-none">
+                <span className="material-symbols-outlined text-[15px]">lock</span>
+                {corte !== null ? "Corte cerrado" : "Solo lectura"}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGuardar}
+                disabled={isPending}
+                className="flex items-center gap-2 px-5 py-2 rounded-lg
+                  bg-[var(--color-primary)] hover:bg-[var(--color-primary)]/90
+                  text-white text-sm font-semibold transition-colors
+                  disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {isPending ? (
+                  <span className="material-symbols-outlined text-[16px] animate-spin">
+                    progress_activity
+                  </span>
+                ) : (
+                  <span className="material-symbols-outlined text-[16px]">save</span>
+                )}
+                {isPending ? "Guardando..." : "Guardar corte"}
+              </button>
+            )}
           </div>
         </div>
       </div>
