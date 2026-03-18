@@ -16,11 +16,13 @@ import {
 import { formatMXN, formatFechaHora } from "@/types/finance";
 import { generarTicketPago } from "@/lib/pdf/generar-ticket-pago";
 import type { EstadoRecibo } from "@/types/finance";
-import CobrarReciboModal from "./cobrar-recibo-modal";
-import GenerarPDFModal   from "./generar-pdf-modal";
+import CobrarReciboModal      from "./cobrar-recibo-modal";
+import GenerarPDFModal        from "./generar-pdf-modal";
+import ReimprimirReciboModal  from "./reimprimir-recibo-modal";
 
 // Dynamic import — html5-qrcode accede a window/navigator, no es compatible con SSR
 const QrCameraScanner = dynamic(() => import("./qr-camera-scanner"), { ssr: false });
+
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +58,7 @@ export default function RecibosPage() {
   const [periodo, setPeriodo] = useState(periodoActual);
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoRecibo | "">("");
   const [busqueda, setBusqueda] = useState("");
-  const [qrMode, setQrMode]         = useState(false);
+  const [qrMode, setQrMode]           = useState(false);
   const [qrScannedId, setQrScannedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [cobrando, setCobrando]           = useState<ReciboConSocio | null>(null);
@@ -153,11 +155,7 @@ export default function RecibosPage() {
     try {
       const datos = await obtenerDatosTicket(reciboId);
       if (!datos) { alert("No se pudo obtener el ticket."); return; }
-      const pdfBytes = await generarTicketPago(datos);
-      const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const url  = URL.createObjectURL(blob);
-      window.open(url, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      await generarTicketPago(datos);
     } finally {
       setImprimiendoId(null);
     }

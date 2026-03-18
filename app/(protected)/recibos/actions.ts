@@ -546,8 +546,7 @@ export async function generarRecibosDelPeriodo(
 export async function marcarReciboPagado(
   id: string,
   metodo_pago: MetodoPago,
-  comprobante_url?: string,
-  notas?: string
+  comprobante_url?: string
 ): Promise<ReciboResult> {
   const supabase = await createClient();
 
@@ -582,7 +581,6 @@ export async function marcarReciboPagado(
       pagado_en: new Date().toISOString(),
       metodo_pago,
       ...(comprobante_url ? { comprobante_url } : {}),
-      ...(notas           ? { notas }           : {}),
     })
     .eq("id", id);
 
@@ -774,6 +772,61 @@ export async function obtenerDatosParaPDF(
   });
 }
 
+/** Igual que obtenerDatosParaPDF pero para un solo recibo (reimpresión individual). */
+export async function obtenerDatosPDFPorId(
+  recibo_id: string
+): Promise<DatosPDFRecibo | null> {
+  const supabase = await createClient();
+
+  const { data: r, error } = await supabase
+    .from("recibos")
+    .select("*, detalle_recibo(*)")
+    .eq("id", recibo_id)
+    .maybeSingle();
+
+  if (error || !r) return null;
+
+  // Reutilizar la lógica de obtenerDatosParaPDF con un array de un elemento
+  const todos = await obtenerDatosParaPDF(r.periodo);
+  return todos.find((d) => d.recibo_id === recibo_id) ?? null;
+}
+
+// ─── Config de período (fechas de pago guardadas) ─────────────────────────────
+
+export interface ConfigPeriodo {
+  periodo_inicio_iso: string;
+  periodo_fin_iso:    string;
+  fecha_pago_1_iso:   string;
+  horarios_1:         string;
+  fecha_pago_2_iso:   string;
+  horarios_2:         string;
+}
+
+export async function guardarConfigPeriodo(
+  periodo: string,
+  config: ConfigPeriodo
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("periodos_config")
+    .upsert({ periodo, ...config }, { onConflict: "periodo" });
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
+export async function obtenerConfigPeriodo(
+  periodo: string
+): Promise<ConfigPeriodo | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("periodos_config")
+    .select("periodo_inicio_iso, periodo_fin_iso, fecha_pago_1_iso, horarios_1, fecha_pago_2_iso, horarios_2")
+    .eq("periodo", periodo)
+    .maybeSingle();
+  if (!data) return null;
+  return data as ConfigPeriodo;
+}
+
 // ─── Ticket de pago ────────────────────────────────────────────────────────────
 
 export async function obtenerDatosTicket(
@@ -858,6 +911,5 @@ export async function obtenerDatosTicket(
     metodo_pago:     metodoLabel,
     pagado_en:       pagadoEnLabel,
     comprobante_url: recibo.comprobante_url ?? undefined,
-    notas:           recibo.notas           ?? undefined,
   };
 }
