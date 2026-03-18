@@ -11,7 +11,7 @@ interface MedidorRow    { id: string; contrato_id: string; numero_serie: string 
 interface LecturaRow    { id: string; medidor_id: string; lectura_anterior: string; lectura_actual: string; consumo: string; fecha_hora: string }
 interface ConceptoRow   { id: string; clave: string; descripcion: string; tipo: string; precio: string }
 interface ReciboRow     { contrato_id: string }
-interface CoopRow       { id: string; concepto_id: string; contrato_id: string; monto_total: string; monto_facturado: string; cuota_mensual: string; conceptos_cargo: { clave: string; descripcion: string; tipo: string; precio: string }[] }
+interface CoopRow       { id: string; concepto_id: string; contrato_id: string; monto_total: string; monto_facturado: string; cuota_mensual: string; fecha_inicio: string; conceptos_cargo: { clave: string; descripcion: string; tipo: string; precio: string }[] }
 interface CargoPendRow  { id: string; citizen_id: string; monto: string; concepto_clave: string; concepto_descripcion: string }
 
 interface Linea {
@@ -303,7 +303,7 @@ export async function generarRecibosDelPeriodo(
       .in("contrato_id", sinReciboIds),
 
     supabase.from("cooperacion_socios")
-      .select(`id, concepto_id, contrato_id, monto_total, monto_facturado, cuota_mensual,
+      .select(`id, concepto_id, contrato_id, monto_total, monto_facturado, cuota_mensual, fecha_inicio,
                conceptos_cargo!inner(clave, descripcion, tipo, precio)`)
       .neq("estado", "completado")
       .gte("fecha_fin", hoy)
@@ -419,8 +419,10 @@ export async function generarRecibosDelPeriodo(
       total += precio;
     }
 
-    // c) Cooperaciones pequeñas
-    const coopsDelContrato = coopsByContrato[contratoId] ?? [];
+    // c) Cooperaciones pequeñas — máximo UNA por período (la de inicio más temprano)
+    const coopsDelContrato = (coopsByContrato[contratoId] ?? [])
+      .sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio))
+      .slice(0, 1);
     const coopsActualizadas: { id: string; nuevoFacturado: number; nuevoEstado: string }[] = [];
 
     for (const coop of coopsDelContrato) {

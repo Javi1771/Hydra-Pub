@@ -88,6 +88,26 @@ export async function crearConcepto(
 
   const supabase = await createClient();
 
+  // Validar conflicto de mes para cooperaciones pequeñas antes de insertar
+  if (parsed.data.tipo === "cooperacion" && Number(parsed.data.precio) < 1000 && parsed.data.fecha_inicio_cobro) {
+    const mesInicio = parsed.data.fecha_inicio_cobro.slice(0, 7);
+    const { data: coopMismoMes } = await supabase
+      .from("cooperacion_socios")
+      .select("id")
+      .neq("estado", "completado")
+      .gte("fecha_inicio", mesInicio + "-01")
+      .lte("fecha_inicio", mesInicio + "-31")
+      .limit(1);
+
+    if (coopMismoMes && coopMismoMes.length > 0) {
+      return {
+        success: false,
+        error: `Ya existe una cooperación pequeña con cobro en ${mesInicio}. Las cooperaciones menores a $1,000 deben iniciar en meses distintos.`,
+        fieldErrors: { fecha_inicio_cobro: ["Ya hay una cooperación pequeña activa en este mes."] },
+      };
+    }
+  }
+
   const { data: concepto, error } = await supabase
     .from("conceptos_cargo")
     .insert({
@@ -146,6 +166,7 @@ async function asignarCooperacionAContratos(
   const precio      = Number(concepto.precio);
   const cuota       = Math.round((precio / duracion) * 100) / 100;
   const fechaInicio = concepto.fecha_inicio_cobro ?? new Date().toISOString().slice(0, 10);
+
   const periodo     = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     .toISOString()
     .slice(0, 10);
