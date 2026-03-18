@@ -8,15 +8,17 @@ import { Select } from "@/components/ui/select";
 import {
   obtenerRecibos,
   obtenerEstadisticasRecibos,
-  obtenerDatosTicket,
   type ReciboConSocio,
   type EstadisticasRecibos,
 } from "./actions";
 import { formatMXN, formatFechaHora } from "@/types/finance";
-import { generarTicketPago } from "@/lib/pdf/generar-ticket-pago";
 import type { EstadoRecibo } from "@/types/finance";
-import CobrarReciboModal   from "./cobrar-recibo-modal";
-import GenerarPDFModal     from "./generar-pdf-modal";
+import CobrarReciboModal      from "./cobrar-recibo-modal";
+import GenerarPDFModal        from "./generar-pdf-modal";
+import ReimprimirReciboModal  from "./reimprimir-recibo-modal";
+
+// Dynamic import — html5-qrcode accede a window/navigator, no es compatible con SSR
+const QrCameraScanner = dynamic(() => import("./qr-camera-scanner"), { ssr: false });
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ export default function RecibosPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [cobrando, setCobrando]           = useState<ReciboConSocio | null>(null);
   const [generandoPDF, setGenerandoPDF]   = useState(false);
-  const [imprimiendoId, setImprimiendoId] = useState<string | null>(null);
+  const [reimprimiendo, setReimprimiendo] = useState<ReciboConSocio | null>(null);
 
   // Ref to access busqueda inside the stable useData fetcher
   const busquedaRef = useRef(busqueda);
@@ -108,20 +110,6 @@ export default function RecibosPage() {
     reload();
   }, [reload]);
 
-  async function handleReimprimir(reciboId: string) {
-    setImprimiendoId(reciboId);
-    try {
-      const datos = await obtenerDatosTicket(reciboId);
-      if (!datos) { alert("No se pudo obtener el ticket."); return; }
-      const pdfBytes = await generarTicketPago(datos);
-      const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const url  = URL.createObjectURL(blob);
-      window.open(url, "_blank");
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    } finally {
-      setImprimiendoId(null);
-    }
-  }
 
   // ── Opciones de periodo (últimos 12 meses) ────────────────────────────────
   const periodoOptions = useMemo(() => {
@@ -309,11 +297,9 @@ export default function RecibosPage() {
                               <Button
                                 variant="outline"
                                 className="h-8 px-3 text-xs"
-                                onClick={() => handleReimprimir(recibo.id)}
-                                isLoading={imprimiendoId === recibo.id}
-                                disabled={imprimiendoId === recibo.id}
+                                onClick={() => setReimprimiendo(recibo)}
                               >
-                                <span className="material-symbols-outlined text-[16px] mr-1">print</span>
+                                <span className="material-symbols-outlined text-[16px] mr-1">picture_as_pdf</span>
                                 Reimprimir
                               </Button>
                             )}
@@ -349,6 +335,12 @@ export default function RecibosPage() {
         open={generandoPDF}
         onClose={() => setGenerandoPDF(false)}
         onSuccess={() => reload()}
+      />
+
+      {/* ── Modal reimprimir recibo individual ─────────────────────────── */}
+      <ReimprimirReciboModal
+        recibo={reimprimiendo}
+        onClose={() => setReimprimiendo(null)}
       />
     </>
   );

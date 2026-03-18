@@ -412,7 +412,10 @@ export default function LecturasPage() {
                 {" "}/ {statsDisplay.total_medidores_activos}
               </span>
             </p>
-            <p className="mt-1 text-xs text-slate-400 relative z-10">vs. medidores activos registrados</p>
+            <p className="mt-1 text-xs text-slate-400 relative z-10">
+              <span className="font-semibold text-violet-500 dark:text-violet-400">{statsDisplay.lecturas_hoy}</span>
+              {" "}registradas hoy · vs. medidores activos
+            </p>
           </div>
         </div>
 
