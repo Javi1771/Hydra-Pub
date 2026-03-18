@@ -28,6 +28,11 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         collapsed ? 'w-[68px]' : 'w-72'
       }`}
     >
+      {/* ── Barra de acento superior (brand gradient) ── */}
+      <div className="absolute top-0 left-0 right-0 h-[3px] z-10"
+        style={{ background: 'linear-gradient(90deg, #1337ec 0%, #38bdf8 60%, #4cc9f0 100%)' }}
+      />
+
       {/* ── Toggle button — en el borde derecho ── */}
       <button
         onClick={() => setCollapsed((c) => !c)}
@@ -46,42 +51,77 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         </span>
       </button>
 
-      {/* ── Logo (fijo, no scrollea) ── */}
-      <div className={`shrink-0 flex justify-center pt-6 pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-6'}`}>
+      {/* ── Logo + Identidad (fijo, no scrollea) ── */}
+      <div className={`shrink-0 flex flex-col items-center pt-7 pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-6'}`}>
         {collapsed ? (
+          /* Modo colapsado: icono de marca compacto */
           <Link
             href="/dashboard"
-            title="Ir al dashboard"
-            className="w-9 h-9 rounded-xl flex items-center justify-center
-              bg-[var(--color-primary)]/10 dark:bg-[var(--color-primary)]/20
-              border border-[var(--color-primary)]/20 dark:border-[var(--color-primary)]/30"
+            title="Hydra — Ir al dashboard"
+            className="w-10 h-10 rounded-xl flex items-center justify-center
+              bg-gradient-to-br from-[var(--color-primary)]/15 to-sky-500/10
+              dark:from-[var(--color-primary)]/25 dark:to-sky-400/10
+              border border-[var(--color-primary)]/20 dark:border-sky-500/20
+              hover:scale-105 transition-transform duration-200 shadow-sm"
           >
-            <span className="text-sm font-black text-[var(--color-primary)] dark:text-blue-400 tracking-widest">H</span>
+            <span className="material-symbols-outlined text-[20px] text-[var(--color-primary)] dark:text-sky-400">
+              water_drop
+            </span>
           </Link>
         ) : (
-          <Link href="/dashboard" className="block">
-            <Image
-              src="/logos/logo_hydra_modo_claro.png"
-              alt="Hydra"
-              width={220}
-              height={93}
-              priority
-              className="block dark:hidden h-auto w-[200px]"
-            />
-            <Image
-              src="/logos/logo_hydra_modo_oscuro.png"
-              alt="Hydra"
-              width={220}
-              height={93}
-              priority
-              className="hidden dark:block h-auto w-[200px]"
-            />
-          </Link>
+          /* Modo expandido: logo completo + nombre organización */
+          <div className="flex flex-col items-center gap-2 w-full">
+            <Link href="/dashboard" className="block">
+              <Image
+                src="/logos/logo_hydra_modo_claro.png"
+                alt="Hydra"
+                width={220}
+                height={93}
+                priority
+                className="block dark:hidden h-auto w-[190px]"
+              />
+              <Image
+                src="/logos/logo_hydra_modo_oscuro.png"
+                alt="Hydra"
+                width={220}
+                height={93}
+                priority
+                className="hidden dark:block h-auto w-[190px]"
+              />
+            </Link>
+
+            {/* Nombre de la organización */}
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full
+              bg-slate-100 dark:bg-white/5
+              border border-slate-200 dark:border-white/8">
+              <span className="material-symbols-outlined text-[11px] text-slate-400 dark:text-slate-500">
+                location_on
+              </span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tracking-wide">
+                Pozo de Agua · Cazadero
+              </span>
+            </div>
+          </div>
         )}
       </div>
 
+      {/* ── Divisor con etiqueta de sección ── */}
+      {!collapsed && (
+        <div className="shrink-0 px-5 pb-2">
+          <div className="flex items-center gap-2">
+            <div className="flex-1 h-px bg-slate-200 dark:bg-white/[0.06]" />
+            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-600 tracking-[0.12em] uppercase">
+              Menú
+            </span>
+            <div className="flex-1 h-px bg-slate-200 dark:bg-white/[0.06]" />
+          </div>
+        </div>
+      )}
+      {collapsed && <div className="shrink-0 mx-3 h-px bg-slate-200 dark:bg-white/[0.06] mb-2" />}
+
       {/* ── Navigation (scrolleable si el contenido no cabe) ── */}
-      <div className={`flex-1 overflow-y-auto pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-4'}`}
+      <div
+        className={`flex-1 overflow-y-auto pb-4 transition-all duration-300 ${collapsed ? 'px-2' : 'px-4'}`}
         style={{ scrollbarWidth: 'none' }}
       >
         <SidebarNav collapsed={collapsed} />
@@ -116,26 +156,46 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
           </div>
         ) : (
           /* Modo expandido: card completa */
-          <div className="rounded-xl p-4 flex flex-col gap-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="relative shrink-0">
-                <div className="w-10 h-10 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-                  <span className="text-sm font-semibold text-slate-700 dark:text-zinc-300">
-                    {initials}
-                  </span>
-                </div>
-                <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 dark:bg-emerald-500 border border-white dark:border-black"></div>
+          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/60">
+            {/* Encabezado de la card con mini brand */}
+            <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[12px] text-[var(--color-primary)] dark:text-sky-400">
+                  water_drop
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
+                  Hydra
+                </span>
               </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-slate-800 dark:text-white text-sm font-semibold tracking-wide truncate">
-                  {usuario.nombre} {usuario.apellidos}
-                </span>
-                <span className="text-slate-500 dark:text-slate-400 text-xs truncate">
-                  {usuario.role}
-                </span>
+              {/* Indicador online */}
+              <div className="flex items-center gap-1">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">En línea</span>
               </div>
             </div>
-            <LogoutButton />
+
+            {/* Info del usuario */}
+            <div className="p-3 bg-white dark:bg-slate-800/60 flex flex-col gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative shrink-0">
+                  <div className="w-9 h-9 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                    <span className="text-sm font-semibold text-slate-700 dark:text-zinc-300">
+                      {initials}
+                    </span>
+                  </div>
+                  <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 dark:bg-emerald-500 border border-white dark:border-slate-800" />
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-slate-800 dark:text-white text-sm font-semibold tracking-wide truncate">
+                    {usuario.nombre} {usuario.apellidos}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400 text-xs capitalize truncate">
+                    {usuario.role}
+                  </span>
+                </div>
+              </div>
+              <LogoutButton />
+            </div>
           </div>
         )}
       </div>
