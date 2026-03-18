@@ -14,6 +14,43 @@
  * Protocolo basado en el driver uru4000 de libfprint (open-source).
  */
 
+/* ── Tipos WebUSB (no incluidos en lib dom por defecto) ─────────────────── */
+declare global {
+  interface Navigator { usb: USB; }
+  interface USB {
+    getDevices(): Promise<USBDevice[]>;
+    requestDevice(options: USBDeviceRequestOptions): Promise<USBDevice>;
+  }
+  interface USBDeviceRequestOptions { filters: USBDeviceFilter[]; }
+  interface USBDeviceFilter { vendorId?: number; productId?: number; }
+  interface USBConfiguration {
+    configurationValue: number;
+    interfaces: USBInterface[];
+  }
+  interface USBInterface {
+    interfaceNumber: number;
+    claimed: boolean;
+  }
+  interface USBDevice {
+    vendorId: number; productId: number; opened: boolean;
+    configuration: USBConfiguration | null;
+    open(): Promise<void>; close(): Promise<void>;
+    forget(): Promise<void>;
+    selectConfiguration(n: number): Promise<void>;
+    claimInterface(n: number): Promise<void>;
+    releaseInterface(n: number): Promise<void>;
+    controlTransferOut(setup: USBControlTransferParameters, data?: BufferSource): Promise<USBOutTransferResult>;
+    controlTransferIn(setup: USBControlTransferParameters, length: number): Promise<USBInTransferResult>;
+    transferIn(ep: number, length: number): Promise<USBInTransferResult>;
+  }
+  interface USBControlTransferParameters {
+    requestType: "standard"|"class"|"vendor"; recipient: "device"|"interface"|"endpoint"|"other";
+    request: number; value: number; index: number;
+  }
+  interface USBInTransferResult  { data: DataView; status: "ok"|"stall"|"babble"; }
+  interface USBOutTransferResult { bytesWritten: number; status: "ok"|"stall"; }
+}
+
 /* ── Identificadores USB ────────────────────────────────────────────────── */
 const VENDOR_ID  = 0x05ba;
 const PRODUCT_ID = 0x000a; // U.are.U 4500
@@ -39,7 +76,7 @@ export const IMG_HEIGHT = 292;
 async function writeReg(dev: USBDevice, reg: number, val: number): Promise<void> {
   const res = await dev.controlTransferOut(
     { requestType: "vendor", recipient: "device", request: 0x0c, value: reg, index: 0 },
-    new Uint8Array([val]),
+    new Uint8Array([val]) as BufferSource,
   );
   if (res.status !== "ok")
     throw new Error(`Error escribiendo reg 0x${reg.toString(16)}: ${res.status}`);
@@ -207,7 +244,7 @@ export async function capturarHuella(
 
 /** Calcula el SHA-256 hexadecimal de la imagen cruda. */
 export async function hashHuella(data: Uint8Array): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", data);
+  const buf = await crypto.subtle.digest("SHA-256", data as BufferSource);
   return Array.from(new Uint8Array(buf))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");

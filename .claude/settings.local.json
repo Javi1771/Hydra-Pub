@@ -57,7 +57,8 @@
       "mcp__claude_ai_Notion__notion-fetch",
       "mcp__claude_ai_Notion__notion-update-page",
       "Bash(winget install:*)",
-      "Bash(gh:*)"
+      "Bash(gh:*)",
+      "Bash(ls \"app/\\(protected\\)/recibos/\")"
     ]
   },
   "enableAllProjectMcpServers": true,

@@ -4,18 +4,18 @@
  * Genera un ticket de comprobante de pago en formato ~80mm (ancho térmico)
  * usando pdf-lib (sin plantilla, completamente programático).
  *
- * Función exportada:
- *   generarTicketPago(datos: DatosTicketPago): Promise<void>
- *   → abre en nueva pestaña e imprime automáticamente.
+ * Funciones exportadas:
+ *   generarTicketPagoBytes(datos) → Promise<Uint8Array>  ← server-safe, para API
+ *   generarTicketPago(datos)      → Promise<void>        ← cliente, abre e imprime
  */
 
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import type { DatosTicketPago } from "@/types/finance";
 
 // ~80 mm en puntos (1mm ≈ 2.8346pt)
-const PAGE_W  = 227;
-const MARGIN  = 10;
-const LINE_H  = 11;
+const PAGE_W = 227;
+const MARGIN = 10;
+const LINE_H = 11;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -28,12 +28,12 @@ function hexToRgb(hex: string) {
   );
 }
 
-// ─── Función principal ────────────────────────────────────────────────────────
+// ─── Función interna (server-safe) ───────────────────────────────────────────
 
-export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
-  // Calcular altura dinámica según número de líneas
+async function buildTicketPDF(datos: DatosTicketPago): Promise<PDFDocument> {
+  const notasLines = datos.notas ? 2 : 0;
   const fixedLines = 14; // cabecera + socio + divisores + total + footer
-  const PAGE_H = MARGIN * 2 + (fixedLines + datos.lineas.length) * LINE_H + 30;
+  const PAGE_H = MARGIN * 2 + (fixedLines + datos.lineas.length + notasLines) * LINE_H + 30;
 
   const doc        = await PDFDocument.create();
   const fontNormal = await doc.embedFont(StandardFonts.Helvetica);
@@ -42,21 +42,19 @@ export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
 
   let y = PAGE_H - MARGIN;
 
-  // Dibuja texto centrado o alineado a la izquierda
   function drawText(
     str: string,
     opts: { size?: number; bold?: boolean; center?: boolean; x?: number; color?: string } = {}
   ) {
     const { size = 8, bold = false, center = false, x = MARGIN, color } = opts;
-    const font     = bold ? fontBold : fontNormal;
-    const col      = color ? hexToRgb(color) : rgb(0, 0, 0);
-    const textW    = font.widthOfTextAtSize(str, size);
-    const drawX    = center ? (PAGE_W - textW) / 2 : x;
+    const font  = bold ? fontBold : fontNormal;
+    const col   = color ? hexToRgb(color) : rgb(0, 0, 0);
+    const textW = font.widthOfTextAtSize(str, size);
+    const drawX = center ? (PAGE_W - textW) / 2 : x;
     page.drawText(str, { x: drawX, y, size, font, color: col });
     y -= LINE_H;
   }
 
-  // Dibuja una línea horizontal divisora
   function divider() {
     page.drawLine({
       start: { x: MARGIN,          y: y + 4 },
@@ -67,9 +65,8 @@ export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
     y -= 7;
   }
 
-  // Dibuja dos textos en la misma línea (izquierda y derecha)
   function drawRow(left: string, right: string, size = 7, bold = false) {
-    const font  = bold ? fontBold : fontNormal;
+    const font   = bold ? fontBold : fontNormal;
     const rightW = font.widthOfTextAtSize(right, size);
     page.drawText(left,  { x: MARGIN, y, size, font, color: rgb(0, 0, 0) });
     page.drawText(right, { x: PAGE_W - MARGIN - rightW, y, size, font, color: rgb(0, 0, 0) });
@@ -92,9 +89,8 @@ export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
 
   drawText(`Socio: ${datos.socio_nombre}`, { size: 7, bold: true });
   if (datos.direccion) {
-    // Truncar dirección larga
-    const maxW  = PAGE_W - MARGIN * 2;
-    let dir     = datos.direccion;
+    const maxW = PAGE_W - MARGIN * 2;
+    let dir    = datos.direccion;
     while (dir.length > 4 && fontNormal.widthOfTextAtSize(`Dir: ${dir}`, 7) > maxW) {
       dir = dir.slice(0, -1);
     }
@@ -110,11 +106,10 @@ export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
   // ── Líneas de detalle ─────────────────────────────────────────────────────
 
   for (const linea of datos.lineas) {
-    const monto   = `$${linea.subtotal.toFixed(2)}`;
-    const montoW  = fontNormal.widthOfTextAtSize(monto, 7);
+    const monto    = `$${linea.subtotal.toFixed(2)}`;
+    const montoW   = fontNormal.widthOfTextAtSize(monto, 7);
     const maxDescW = PAGE_W - MARGIN * 2 - montoW - 4;
 
-    // Truncar descripción si es muy larga
     let desc = linea.descripcion;
     while (desc.length > 4 && fontNormal.widthOfTextAtSize(desc, 7) > maxDescW) {
       desc = desc.slice(0, -1);
@@ -138,16 +133,40 @@ export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
   if (datos.comprobante_url) {
     drawText("Comprobante adjunto", { size: 7 });
   }
+
+  // ── Notas (si hay) ────────────────────────────────────────────────────────
+
+  if (datos.notas) {
+    divider();
+    const maxW = PAGE_W - MARGIN * 2;
+    let nota   = `Nota: ${datos.notas}`;
+    while (nota.length > 8 && fontNormal.widthOfTextAtSize(nota, 7) > maxW) {
+      nota = nota.slice(0, -1);
+    }
+    drawText(nota, { size: 7 });
+  }
+
   divider();
 
   // ── Footer ────────────────────────────────────────────────────────────────
 
   drawText("¡Gracias por su pago!", { size: 8, center: true, bold: true });
 
-  // ── Generar y abrir ───────────────────────────────────────────────────────
+  return doc;
+}
 
-  const pdfBytes = await doc.save();
-  const blob     = new Blob([new Uint8Array(pdfBytes)], { type: "application/pdf" });
+// ─── API / servidor (no usa window) ──────────────────────────────────────────
+
+export async function generarTicketPagoBytes(datos: DatosTicketPago): Promise<Uint8Array> {
+  const doc = await buildTicketPDF(datos);
+  return doc.save();
+}
+
+// ─── Cliente — abre e imprime ─────────────────────────────────────────────────
+
+export async function generarTicketPago(datos: DatosTicketPago): Promise<void> {
+  const pdfBytes = await generarTicketPagoBytes(datos);
+  const blob     = new Blob([pdfBytes as BlobPart], { type: "application/pdf" });
   const url      = URL.createObjectURL(blob);
 
   const ventana = window.open(url, "_blank");
