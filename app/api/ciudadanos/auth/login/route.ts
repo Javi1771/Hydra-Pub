@@ -92,6 +92,18 @@ export async function POST(request: NextRequest) {
       loginEmail = found.email ?? `${found.folio.toLowerCase().replace(/[^a-z0-9]/g, "")}@bunker.local`;
     }
 
+    // ─── Verificar que el ciudadano es socio de agua (rol_id = 3) ────────────
+    const { data: citizenRole } = await supabase
+      .from("citizen_roles")
+      .select("rol_id, roles(id, codigo, nombre, descripcion)")
+      .eq("citizen_id", citizen.id)
+      .eq("rol_id", 3)
+      .maybeSingle();
+
+    if (!citizenRole) {
+      return ciudadanoError("Acceso restringido. Solo los socios de agua pueden iniciar sesión.", 403);
+    }
+
     // ─── Autenticar con Supabase Auth ─────────────────────────────────────────
     // signInWithPassword se llama con el cliente anónimo (no admin) para que
     // Supabase valide correctamente la contraseña de auth.users.

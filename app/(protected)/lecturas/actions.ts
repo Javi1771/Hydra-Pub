@@ -303,6 +303,7 @@ export async function obtenerEstadisticasLecturas(): Promise<EstadisticasLectura
     consumo_promedio:        Math.round(consumo_promedio * 100) / 100,
     consumo_total:           Math.round(consumo_total    * 100) / 100,
     lecturas_hoy:            lecturaHoy     ?? 0,
+    lecturas_mes:            consumos.length,
     total_medidores_activos: totalMedidores ?? 0,
   };
 }

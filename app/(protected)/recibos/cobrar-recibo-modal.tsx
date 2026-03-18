@@ -101,8 +101,8 @@ export default function CobrarReciboModal({
         } else {
           setError(result.error ?? "Error al marcar como pagado.");
         }
-      } catch (e: any) {
-        setError(e?.message ?? "Error inesperado.");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Error inesperado.");
       }
     });
   }
