@@ -85,6 +85,7 @@ export async function POST(
         pagado_en: ahora,
         metodo_pago,
         ...(comprobante_url ? { comprobante_url } : {}),
+        ...(notas           ? { notas }           : {}),
       })
       .eq("id", recibo_id);
 
