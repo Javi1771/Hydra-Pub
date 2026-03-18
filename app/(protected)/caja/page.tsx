@@ -52,7 +52,7 @@ const COLOR_ACCENT: Record<string, { bar: string; orb: string; iconBg: string; s
   "text-blue-600 dark:text-blue-400":       { bar: "from-blue-400 to-sky-400",         orb: "bg-blue-500/15 dark:bg-blue-500/20",       iconBg: "bg-blue-50 dark:bg-blue-500/15 border-blue-200/60 dark:border-blue-500/25",           shadow: "hover:shadow-blue-500/15" },
   "text-purple-600 dark:text-purple-400":   { bar: "from-violet-400 to-purple-500",    orb: "bg-violet-500/15 dark:bg-violet-500/20",   iconBg: "bg-violet-50 dark:bg-violet-500/15 border-violet-200/60 dark:border-violet-500/25",   shadow: "hover:shadow-violet-500/15" },
   "text-red-600 dark:text-red-400":         { bar: "from-red-400 to-rose-500",         orb: "bg-red-500/15 dark:bg-red-500/20",         iconBg: "bg-red-50 dark:bg-red-500/15 border-red-200/60 dark:border-red-500/25",               shadow: "hover:shadow-red-500/15" },
-  "text-[var(--color-primary)]":            { bar: "from-[#0A4F6F] to-[#1592AB]",      orb: "bg-sky-500/15 dark:bg-sky-500/20",         iconBg: "bg-sky-50 dark:bg-sky-500/15 border-sky-200/60 dark:border-sky-500/25",               shadow: "hover:shadow-sky-500/15" },
+  "text-[var(--color-primary)]":            { bar: "from-[#0A4F6F] to-[#1592AB] dark:from-sky-300 dark:to-sky-400", orb: "bg-sky-500/15 dark:bg-sky-400/20", iconBg: "bg-sky-50 dark:bg-sky-400/15 border-sky-200/60 dark:border-sky-400/25", shadow: "hover:shadow-sky-500/15" },
 };
 
 function StatCard({
@@ -74,7 +74,7 @@ function StatCard({
   return (
     <div className={`glass-panel rounded-2xl p-5 relative overflow-hidden flex flex-col gap-0 group
       hover:scale-[1.02] hover:shadow-lg ${accent.shadow} transition-all duration-300
-      ${featured ? "ring-1 ring-[var(--color-primary)]/40" : ""}`}>
+      ${featured ? "ring-1 ring-[var(--color-primary)]/40 dark:ring-sky-400/40" : ""}`}>
       <div className={`absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r ${accent.bar} rounded-t-2xl`} />
       <div className={`absolute -right-6 -top-6 w-28 h-28 ${accent.orb} rounded-full blur-[35px] group-hover:opacity-130 transition-all duration-500`} />
       <div className="relative z-10 mb-3">
@@ -84,7 +84,7 @@ function StatCard({
       </div>
       <div className="relative z-10 flex-1">
         <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">{label}</p>
-        <p className={`font-mono text-xl font-bold leading-tight ${featured ? "text-[var(--color-primary)]" : "text-slate-900 dark:text-white"}`}>
+        <p className={`font-mono text-xl font-bold leading-tight ${featured ? "text-[var(--color-primary)] dark:text-sky-300" : "text-slate-900 dark:text-white"}`}>
           {formatMXN(total)}
         </p>
         {!featured && (

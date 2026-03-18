@@ -228,14 +228,14 @@ export default function LoginPage() {
         className="hyd-logo-wrap hidden lg:flex flex-col items-center justify-center gap-8 absolute"
         style={{ zIndex: 10, top: '0', bottom: '0', left: '0', width: '55%' }}
       >
-        {/* Fondo blanco en la imagen → multiply lo elimina sobre cualquier fondo */}
+        {/* Desktop: fondo oscuro → logo claro (fondo negro) + screen elimina el negro */}
         <Image
-          src="/logos/logo_hydra_modo_oscuro.png"
+          src="/logos/logo_hydra_modo_claro.png"
           alt="Hydra by TRINIUM"
           width={520}
           height={220}
           priority
-          className="w-[360px] xl:w-[460px] 2xl:w-[500px] h-auto mix-blend-multiply"
+          className="w-[360px] xl:w-[460px] 2xl:w-[500px] h-auto mix-blend-screen"
           style={{
             filter: 'drop-shadow(0 0 55px rgba(41,182,246,.45)) drop-shadow(0 8px 32px rgba(0,0,0,.55))',
           }}
@@ -284,14 +284,14 @@ export default function LoginPage() {
 
           {/* Logo móvil — flujo normal, sin absolute, no se superpone */}
           <div className="lg:hidden shrink-0 pt-4">
-            {/* dark mode: logo_oscuro tiene fondo blanco → multiply lo elimina */}
-            <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
-              className="hidden dark:block w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-multiply"
+            {/* móvil dark: fondo oscuro → logo claro (fondo negro) + screen elimina el negro */}
+            <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
+              className="hidden dark:block w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-screen"
               style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.45))' }}
             />
-            {/* light mode: logo_claro tiene fondo negro → screen lo elimina */}
-            <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
-              className="block dark:hidden w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-screen"
+            {/* móvil light: fondo claro → logo oscuro (fondo blanco) + multiply elimina el blanco */}
+            <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
+              className="block dark:hidden w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-multiply"
               style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.18))' }}
             />
           </div>

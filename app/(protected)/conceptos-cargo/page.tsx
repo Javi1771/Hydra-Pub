@@ -103,22 +103,49 @@ export default function ConceptosCargoPage() {
 
         {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[40px] group-hover:bg-blue-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Total conceptos</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">{stats.total}</p>
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-blue-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-blue-400 to-sky-400 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-blue-500/15 dark:bg-blue-500/20 rounded-full blur-[40px] group-hover:bg-blue-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-blue-50 dark:bg-blue-500/15 rounded-xl border border-blue-200/60 dark:border-blue-500/25">
+                <span className="material-symbols-outlined text-[20px] text-blue-600 dark:text-blue-400">receipt_long</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Total conceptos</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-white">{stats.total}</p>
+            </div>
           </div>
 
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-emerald-500/8 dark:bg-emerald-500/12 rounded-full blur-[40px] group-hover:bg-emerald-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Activos</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400 relative z-10">{stats.activos}</p>
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-emerald-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-400 to-green-500 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-emerald-500/15 dark:bg-emerald-500/20 rounded-full blur-[40px] group-hover:bg-emerald-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-emerald-50 dark:bg-emerald-500/15 rounded-xl border border-emerald-200/60 dark:border-emerald-500/25">
+                <span className="material-symbols-outlined text-[20px] text-emerald-600 dark:text-emerald-400">toggle_on</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Activos</p>
+              <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">{stats.activos}</p>
+            </div>
           </div>
 
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-slate-400/8 dark:bg-slate-400/10 rounded-full blur-[40px]" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Inactivos</p>
-            <p className="mt-1 text-2xl font-bold text-slate-400 dark:text-slate-500 relative z-10">{stats.inactivos}</p>
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-slate-400/10 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-slate-300 to-slate-400 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-slate-400/12 dark:bg-slate-400/15 rounded-full blur-[40px] group-hover:bg-slate-400/20 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-slate-100 dark:bg-slate-500/15 rounded-xl border border-slate-200 dark:border-slate-500/25">
+                <span className="material-symbols-outlined text-[20px] text-slate-500 dark:text-slate-400">toggle_off</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Inactivos</p>
+              <p className="text-3xl font-bold text-slate-400 dark:text-slate-500">{stats.inactivos}</p>
+            </div>
           </div>
         </div>
 

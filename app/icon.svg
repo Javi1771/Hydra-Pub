@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A4F6F"/>
+      <stop offset="60%" stop-color="#0C6D8C"/>
+      <stop offset="100%" stop-color="#1592AB"/>
+    </linearGradient>
+  </defs>
+  <!-- water drop -->
+  <path d="M16 2 C14 6 6 15 6 21 a10 10 0 0 0 20 0 C26 15 18 6 16 2Z" fill="url(#g)"/>
+  <!-- specular highlight -->
+  <ellipse cx="12.5" cy="19" rx="2" ry="3.5" fill="rgba(255,255,255,0.22)" transform="rotate(-20,12.5,19)"/>
+</svg>
