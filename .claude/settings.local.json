@@ -58,7 +58,9 @@
       "mcp__claude_ai_Notion__notion-update-page",
       "Bash(winget install:*)",
       "Bash(gh:*)",
-      "Bash(ls \"app/\\(protected\\)/recibos/\")"
+      "Bash(ls \"app/\\(protected\\)/recibos/\")",
+      "mcp__claude_ai_Vercel__list_projects",
+      "mcp__claude_ai_Vercel__list_teams"
     ]
   },
   "enableAllProjectMcpServers": true,
