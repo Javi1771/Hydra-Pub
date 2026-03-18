@@ -46,6 +46,15 @@ const RESUMEN_DEFAULT: ResumenPagos = {
 
 // ─── StatCard ─────────────────────────────────────────────────────────────────
 
+// colorClass → accent palette lookup
+const COLOR_ACCENT: Record<string, { bar: string; orb: string; iconBg: string; shadow: string }> = {
+  "text-emerald-600 dark:text-emerald-400": { bar: "from-emerald-400 to-green-500",   orb: "bg-emerald-500/15 dark:bg-emerald-500/20", iconBg: "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/60 dark:border-emerald-500/25", shadow: "hover:shadow-emerald-500/15" },
+  "text-blue-600 dark:text-blue-400":       { bar: "from-blue-400 to-sky-400",         orb: "bg-blue-500/15 dark:bg-blue-500/20",       iconBg: "bg-blue-50 dark:bg-blue-500/15 border-blue-200/60 dark:border-blue-500/25",           shadow: "hover:shadow-blue-500/15" },
+  "text-purple-600 dark:text-purple-400":   { bar: "from-violet-400 to-purple-500",    orb: "bg-violet-500/15 dark:bg-violet-500/20",   iconBg: "bg-violet-50 dark:bg-violet-500/15 border-violet-200/60 dark:border-violet-500/25",   shadow: "hover:shadow-violet-500/15" },
+  "text-red-600 dark:text-red-400":         { bar: "from-red-400 to-rose-500",         orb: "bg-red-500/15 dark:bg-red-500/20",         iconBg: "bg-red-50 dark:bg-red-500/15 border-red-200/60 dark:border-red-500/25",               shadow: "hover:shadow-red-500/15" },
+  "text-[var(--color-primary)]":            { bar: "from-[#0A4F6F] to-[#1592AB]",      orb: "bg-sky-500/15 dark:bg-sky-500/20",         iconBg: "bg-sky-50 dark:bg-sky-500/15 border-sky-200/60 dark:border-sky-500/25",               shadow: "hover:shadow-sky-500/15" },
+};
+
 function StatCard({
   icon,
   label,
@@ -61,26 +70,29 @@ function StatCard({
   colorClass: string;
   featured?: boolean;
 }) {
+  const accent = COLOR_ACCENT[colorClass] ?? COLOR_ACCENT["text-blue-600 dark:text-blue-400"];
   return (
-    <div
-      className={`glass-panel rounded-2xl p-5 flex flex-col gap-3 ${
-        featured ? "ring-1 ring-[var(--color-primary)]/30" : ""
-      }`}
-    >
-      <div className="flex items-center gap-2">
-        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${colorClass} bg-opacity-10`}>
-          <span className={`material-symbols-outlined text-[18px] ${colorClass}`}>{icon}</span>
+    <div className={`glass-panel rounded-2xl p-5 relative overflow-hidden flex flex-col gap-0 group
+      hover:scale-[1.02] hover:shadow-lg ${accent.shadow} transition-all duration-300
+      ${featured ? "ring-1 ring-[var(--color-primary)]/40" : ""}`}>
+      <div className={`absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r ${accent.bar} rounded-t-2xl`} />
+      <div className={`absolute -right-6 -top-6 w-28 h-28 ${accent.orb} rounded-full blur-[35px] group-hover:opacity-130 transition-all duration-500`} />
+      <div className="relative z-10 mb-3">
+        <div className={`inline-flex p-2 rounded-xl border ${accent.iconBg}`}>
+          <span className={`material-symbols-outlined text-[20px] ${colorClass}`}>{icon}</span>
         </div>
-        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
       </div>
-      <p className={`font-mono text-xl font-bold ${featured ? "text-[var(--color-primary)]" : "text-slate-900 dark:text-white"}`}>
-        {formatMXN(total)}
-      </p>
-      {!featured && (
-        <p className="text-xs text-slate-400 dark:text-slate-500">
-          {count} recibo{count !== 1 ? "s" : ""}
+      <div className="relative z-10 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">{label}</p>
+        <p className={`font-mono text-xl font-bold leading-tight ${featured ? "text-[var(--color-primary)]" : "text-slate-900 dark:text-white"}`}>
+          {formatMXN(total)}
         </p>
-      )}
+        {!featured && (
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+            {count} recibo{count !== 1 ? "s" : ""}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

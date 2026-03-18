@@ -102,46 +102,52 @@ export default async function DashboardPage() {
       <div className="flex-1 p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8">
         {/* Stats Cards Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Card 1 */}
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-10 -top-10 w-32 h-32 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[50px] group-hover:bg-blue-500/15 transition-all duration-500"></div>
-            <div className="flex justify-between items-start mb-4 relative z-10">
-              <div className="p-3 bg-blue-50 dark:bg-blue-500/10 rounded-xl border border-blue-100 dark:border-blue-500/15">
-                <span className="material-symbols-outlined text-blue-600 dark:text-blue-400">trending_up</span>
+          {/* Card 1 — Tráfico */}
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-blue-500/15 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-blue-400 to-sky-400 rounded-t-2xl" />
+            <div className="absolute -right-10 -top-10 w-40 h-40 bg-blue-500/15 dark:bg-blue-500/20 rounded-full blur-[55px] group-hover:bg-blue-500/28 transition-all duration-500" />
+            <div className="flex justify-between items-start mb-5 relative z-10">
+              <div className="p-3 bg-blue-50 dark:bg-blue-500/15 rounded-xl border border-blue-200/60 dark:border-blue-500/25 shadow-sm">
+                <span className="material-symbols-outlined text-[22px] text-blue-600 dark:text-blue-400">trending_up</span>
               </div>
-              <span className="text-blue-600 dark:text-blue-400 text-sm font-medium bg-blue-50 dark:bg-blue-500/10 px-2 py-1 rounded-lg border border-blue-100 dark:border-blue-500/20">+15%</span>
+              <span className="text-blue-600 dark:text-blue-400 text-xs font-semibold bg-blue-50 dark:bg-blue-500/15 px-2.5 py-1 rounded-full border border-blue-200/60 dark:border-blue-500/25">+15%</span>
             </div>
             <div className="relative z-10">
-              <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Tráfico semanal</p>
-              <h3 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">12.5k</h3>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Tráfico semanal</p>
+              <h3 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">12.5k</h3>
             </div>
           </div>
-          {/* Card 2 */}
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-10 -top-10 w-32 h-32 bg-violet-500/8 dark:bg-violet-500/12 rounded-full blur-[50px] group-hover:bg-violet-500/15 transition-all duration-500"></div>
-            <div className="flex justify-between items-start mb-4 relative z-10">
-              <div className="p-3 bg-violet-50 dark:bg-violet-500/10 rounded-xl border border-violet-100 dark:border-violet-500/15">
-                <span className="material-symbols-outlined text-violet-600 dark:text-violet-400">group_add</span>
+          {/* Card 2 — Usuarios */}
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-violet-500/15 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-violet-400 to-purple-500 rounded-t-2xl" />
+            <div className="absolute -right-10 -top-10 w-40 h-40 bg-violet-500/15 dark:bg-violet-500/20 rounded-full blur-[55px] group-hover:bg-violet-500/28 transition-all duration-500" />
+            <div className="flex justify-between items-start mb-5 relative z-10">
+              <div className="p-3 bg-violet-50 dark:bg-violet-500/15 rounded-xl border border-violet-200/60 dark:border-violet-500/25 shadow-sm">
+                <span className="material-symbols-outlined text-[22px] text-violet-600 dark:text-violet-400">group_add</span>
               </div>
-              <span className="text-violet-600 dark:text-violet-400 text-sm font-medium bg-violet-50 dark:bg-violet-500/10 px-2 py-1 rounded-lg border border-violet-100 dark:border-violet-500/20">+8%</span>
+              <span className="text-violet-600 dark:text-violet-400 text-xs font-semibold bg-violet-50 dark:bg-violet-500/15 px-2.5 py-1 rounded-full border border-violet-200/60 dark:border-violet-500/25">+8%</span>
             </div>
             <div className="relative z-10">
-              <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Nuevos usuarios</p>
-              <h3 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">842</h3>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Nuevos usuarios</p>
+              <h3 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">842</h3>
             </div>
           </div>
-          {/* Card 3 */}
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-10 -top-10 w-32 h-32 bg-amber-500/8 dark:bg-amber-500/12 rounded-full blur-[50px] group-hover:bg-amber-500/15 transition-all duration-500"></div>
-            <div className="flex justify-between items-start mb-4 relative z-10">
-              <div className="p-3 bg-amber-50 dark:bg-amber-500/10 rounded-xl border border-amber-100 dark:border-amber-500/15">
-                <span className="material-symbols-outlined text-amber-600 dark:text-amber-400">timer</span>
+          {/* Card 3 — Sesión */}
+          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-amber-500/15 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-amber-400 to-orange-400 rounded-t-2xl" />
+            <div className="absolute -right-10 -top-10 w-40 h-40 bg-amber-500/15 dark:bg-amber-500/20 rounded-full blur-[55px] group-hover:bg-amber-500/28 transition-all duration-500" />
+            <div className="flex justify-between items-start mb-5 relative z-10">
+              <div className="p-3 bg-amber-50 dark:bg-amber-500/15 rounded-xl border border-amber-200/60 dark:border-amber-500/25 shadow-sm">
+                <span className="material-symbols-outlined text-[22px] text-amber-600 dark:text-amber-400">timer</span>
               </div>
-              <span className="text-amber-600 dark:text-amber-400 text-sm font-medium bg-amber-50 dark:bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-100 dark:border-amber-500/20">-2%</span>
+              <span className="text-amber-600 dark:text-amber-400 text-xs font-semibold bg-amber-50 dark:bg-amber-500/15 px-2.5 py-1 rounded-full border border-amber-200/60 dark:border-amber-500/25">-2%</span>
             </div>
             <div className="relative z-10">
-              <p className="text-slate-500 dark:text-slate-400 text-sm font-medium mb-1">Tiempo de sesión</p>
-              <h3 className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight">4m 32s</h3>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Tiempo de sesión</p>
+              <h3 className="text-4xl font-bold text-slate-900 dark:text-white tracking-tight">4m 32s</h3>
             </div>
           </div>
         </div>

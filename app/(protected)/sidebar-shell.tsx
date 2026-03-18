@@ -134,23 +134,23 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
           {/* Logo expandido siempre visible en móvil, o cuando no está colapsado en desktop */}
           <div className={`flex flex-col items-center gap-2 w-full ${collapsed ? 'md:hidden' : ''}`}>
             <Link href="/dashboard" className="block">
-              {/* modo claro: logo oscuro sobre fondo blanco → multiply elimina el fondo blanco */}
+              {/* modo claro: fondo negro → screen lo elimina, deja visible el logo */}
               <Image
                 src="/logos/logo_hydra_modo_claro.png"
                 alt="Hydra"
                 width={220}
                 height={93}
                 priority
-                className="block dark:hidden h-auto w-[190px] mix-blend-multiply"
+                className="block dark:hidden h-auto w-[190px] mix-blend-screen"
               />
-              {/* modo oscuro: logo claro sobre fondo oscuro → screen elimina el fondo oscuro */}
+              {/* modo oscuro: fondo blanco → multiply lo elimina, deja visible el logo */}
               <Image
                 src="/logos/logo_hydra_modo_oscuro.png"
                 alt="Hydra"
                 width={220}
                 height={93}
                 priority
-                className="hidden dark:block h-auto w-[190px] mix-blend-screen"
+                className="hidden dark:block h-auto w-[190px] mix-blend-multiply"
               />
             </Link>
 

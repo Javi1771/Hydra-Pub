@@ -155,23 +155,35 @@ export default function AsambleasPage() {
 
         {/* ── Stats ── */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {STATS_CONFIG.map(s => (
-            <div key={s.key}
-              className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100
-                dark:border-slate-700/80 px-5 py-4 flex items-center gap-4 shadow-sm">
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${s.iconBg}`}>
-                {s.icon}
+          {STATS_CONFIG.map((s, i) => {
+            const accents = [
+              { bar: 'from-slate-400 to-slate-500', orb: 'bg-slate-500/15 dark:bg-slate-500/20 group-hover:bg-slate-500/25', iconWrap: 'bg-slate-100 dark:bg-slate-500/15 border-slate-200/60 dark:border-slate-500/25', shadow: 'hover:shadow-slate-500/12' },
+              { bar: 'from-sky-400 to-blue-500',    orb: 'bg-sky-500/15 dark:bg-sky-500/20 group-hover:bg-sky-500/25',       iconWrap: 'bg-sky-50 dark:bg-sky-500/15 border-sky-200/60 dark:border-sky-500/25',     shadow: 'hover:shadow-sky-500/12' },
+              { bar: 'from-amber-400 to-orange-400',orb: 'bg-amber-500/15 dark:bg-amber-500/20 group-hover:bg-amber-500/25', iconWrap: 'bg-amber-50 dark:bg-amber-500/15 border-amber-200/60 dark:border-amber-500/25',shadow: 'hover:shadow-amber-500/12' },
+              { bar: 'from-emerald-400 to-green-500',orb: 'bg-emerald-500/15 dark:bg-emerald-500/20 group-hover:bg-emerald-500/25', iconWrap: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200/60 dark:border-emerald-500/25', shadow: 'hover:shadow-emerald-500/12' },
+            ][i] ?? { bar: 'from-slate-400 to-slate-500', orb: 'bg-slate-500/15', iconWrap: 'bg-slate-100', shadow: '' };
+            return (
+              <div key={s.key}
+                className={`glass-panel rounded-2xl p-4 sm:p-5 relative overflow-hidden group
+                  hover:scale-[1.02] hover:shadow-lg ${accents.shadow} transition-all duration-300`}>
+                <div className={`absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r ${accents.bar} rounded-t-2xl`} />
+                <div className={`absolute -right-5 -top-5 w-24 h-24 ${accents.orb} rounded-full blur-[35px] transition-all duration-500`} />
+                <div className="relative z-10 mb-2.5">
+                  <div className={`inline-flex p-2 rounded-lg border ${accents.iconWrap}`}>
+                    {s.icon}
+                  </div>
+                </div>
+                <div className="relative z-10">
+                  <p className={`text-2xl font-bold leading-none ${s.color}`}>
+                    {loading
+                      ? <span className="inline-block w-6 h-5 bg-slate-100 dark:bg-slate-700 rounded animate-pulse" />
+                      : (stats as Record<string, number>)[s.key]}
+                  </p>
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mt-1">{s.label}</p>
+                </div>
               </div>
-              <div>
-                <p className={`text-2xl font-bold leading-none ${s.color}`}>
-                  {loading
-                    ? <span className="inline-block w-6 h-5 bg-gray-100 dark:bg-slate-700 rounded animate-pulse" />
-                    : (stats as Record<string, number>)[s.key]}
-                </p>
-                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5 font-medium">{s.label}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* ── Lista de asambleas ── */}

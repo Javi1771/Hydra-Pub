@@ -498,14 +498,26 @@ function StatCard({
 }: {
   icon: string; label: string; value: string; color: string; bg: string;
 }) {
+  // Derive accent bar gradient and glow from bg class
+  const accentMap: Record<string, { bar: string; orb: string; shadow: string }> = {
+    'bg-amber-50 dark:bg-amber-900/20':  { bar: 'from-amber-400 to-orange-400',   orb: 'bg-amber-500/15 dark:bg-amber-500/20',   shadow: 'hover:shadow-amber-500/15' },
+    'bg-green-50 dark:bg-green-900/20':  { bar: 'from-emerald-400 to-green-500',  orb: 'bg-emerald-500/15 dark:bg-emerald-500/20', shadow: 'hover:shadow-emerald-500/15' },
+    'bg-blue-50 dark:bg-blue-900/20':    { bar: 'from-blue-400 to-sky-400',       orb: 'bg-blue-500/15 dark:bg-blue-500/20',     shadow: 'hover:shadow-blue-500/15' },
+  };
+  const accent = accentMap[bg] ?? { bar: 'from-slate-400 to-slate-500', orb: 'bg-slate-500/15', shadow: '' };
   return (
-    <div className={`flex items-center gap-4 rounded-xl p-4 ${bg} border border-slate-200 dark:border-slate-700`}>
-      <div className={`shrink-0 ${color}`}>
-        <span className="material-symbols-outlined text-3xl">{icon}</span>
+    <div className={`glass-panel relative overflow-hidden rounded-2xl p-5 group
+      hover:scale-[1.02] hover:shadow-lg ${accent.shadow} transition-all duration-300`}>
+      <div className={`absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r ${accent.bar} rounded-t-2xl`} />
+      <div className={`absolute -right-6 -top-6 w-28 h-28 ${accent.orb} rounded-full blur-[35px] group-hover:opacity-150 transition-all duration-500`} />
+      <div className="relative z-10 mb-3">
+        <div className={`inline-flex p-2.5 ${bg} rounded-xl border border-slate-200/60 dark:border-slate-600/40`}>
+          <span className={`material-symbols-outlined text-[22px] ${color}`}>{icon}</span>
+        </div>
       </div>
-      <div>
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
-        <p className={`text-xl font-bold ${color}`}>{value}</p>
+      <div className="relative z-10">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">{label}</p>
+        <p className={`text-2xl font-bold ${color}`}>{value}</p>
       </div>
     </div>
   );

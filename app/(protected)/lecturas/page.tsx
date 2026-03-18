@@ -384,39 +384,65 @@ export default function LecturasPage() {
 
         {/* Stats */}
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[40px] group-hover:bg-blue-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Consumo promedio (mes)</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">
-              {fmtConsumo(statsDisplay.consumo_promedio)}{" "}
-              <span className="text-sm font-normal text-slate-400">m³</span>
-            </p>
-            <p className="mt-1 text-xs text-slate-400 relative z-10">Por registro sincronizado</p>
+          {/* Consumo promedio */}
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-blue-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-blue-400 to-sky-400 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-blue-500/15 dark:bg-blue-500/20 rounded-full blur-[40px] group-hover:bg-blue-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-blue-50 dark:bg-blue-500/15 rounded-xl border border-blue-200/60 dark:border-blue-500/25">
+                <span className="material-symbols-outlined text-[20px] text-blue-600 dark:text-blue-400">water_drop</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Consumo promedio</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-white">
+                {fmtConsumo(statsDisplay.consumo_promedio)}<span className="text-base font-normal text-slate-400 ml-1">m³</span>
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">Por registro sincronizado</p>
+            </div>
           </div>
 
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-cyan-500/8 dark:bg-cyan-500/12 rounded-full blur-[40px] group-hover:bg-cyan-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Consumo total (mes)</p>
-            <p className="mt-1 text-2xl font-bold text-[var(--color-primary)] dark:text-blue-400 relative z-10">
-              {fmtConsumo(statsDisplay.consumo_total)}{" "}
-              <span className="text-sm font-normal text-slate-400">m³</span>
-            </p>
-            <p className="mt-1 text-xs text-slate-400 relative z-10">Incluye pendientes locales</p>
+          {/* Consumo total */}
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-cyan-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-cyan-400 to-sky-400 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-cyan-500/15 dark:bg-cyan-500/20 rounded-full blur-[40px] group-hover:bg-cyan-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-cyan-50 dark:bg-cyan-500/15 rounded-xl border border-cyan-200/60 dark:border-cyan-500/25">
+                <span className="material-symbols-outlined text-[20px] text-cyan-600 dark:text-cyan-400">water</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Consumo total</p>
+              <p className="text-3xl font-bold text-[var(--color-primary)] dark:text-blue-400">
+                {fmtConsumo(statsDisplay.consumo_total)}<span className="text-base font-normal text-slate-400 ml-1">m³</span>
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">Incluye pendientes locales</p>
+            </div>
           </div>
 
-          <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
-            <div className="absolute -right-6 -top-6 w-24 h-24 bg-violet-500/8 dark:bg-violet-500/12 rounded-full blur-[40px] group-hover:bg-violet-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Lecturas del mes</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">
-              {statsDisplay.lecturas_mes}
-              <span className="text-base font-normal text-slate-400">
-                {" "}/ {statsDisplay.total_medidores_activos}
-              </span>
-            </p>
-            <p className="mt-1 text-xs text-slate-400 relative z-10">
-              <span className="font-semibold text-violet-500 dark:text-violet-400">{statsDisplay.lecturas_hoy}</span>
-              {" "}registradas hoy · vs. medidores activos
-            </p>
+          {/* Lecturas del mes */}
+          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-xl hover:shadow-violet-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-violet-400 to-purple-500 rounded-t-2xl" />
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-violet-500/15 dark:bg-violet-500/20 rounded-full blur-[40px] group-hover:bg-violet-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-3">
+              <div className="inline-flex p-2.5 bg-violet-50 dark:bg-violet-500/15 rounded-xl border border-violet-200/60 dark:border-violet-500/25">
+                <span className="material-symbols-outlined text-[20px] text-violet-600 dark:text-violet-400">speed</span>
+              </div>
+            </div>
+            <div className="relative z-10">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">Lecturas del mes</p>
+              <p className="text-3xl font-bold text-slate-900 dark:text-white">
+                {statsDisplay.lecturas_mes}
+                <span className="text-base font-normal text-slate-400"> / {statsDisplay.total_medidores_activos}</span>
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">
+                <span className="font-semibold text-violet-500 dark:text-violet-400">{statsDisplay.lecturas_hoy}</span>
+                {" "}hoy · vs. medidores activos
+              </p>
+            </div>
           </div>
         </div>
 

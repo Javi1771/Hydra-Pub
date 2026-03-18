@@ -211,35 +211,63 @@ export default function AlmacenPage() {
         {/* ── Stats cards ── */}
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
           {/* Total */}
-          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 w-20 h-20 bg-blue-500/8 dark:bg-blue-500/12 rounded-full blur-[30px] group-hover:bg-blue-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Total</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white relative z-10">{stats.total}</p>
-            <p className="text-xs text-slate-400 relative z-10">materiales registrados</p>
+          <div className="glass-panel rounded-2xl p-4 sm:p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-lg hover:shadow-blue-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-blue-400 to-sky-400 rounded-t-2xl" />
+            <div className="absolute -right-5 -top-5 w-24 h-24 bg-blue-500/15 dark:bg-blue-500/20 rounded-full blur-[35px] group-hover:bg-blue-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-2.5">
+              <div className="inline-flex p-2 bg-blue-50 dark:bg-blue-500/15 rounded-lg border border-blue-200/60 dark:border-blue-500/25">
+                <span className="material-symbols-outlined text-[18px] text-blue-600 dark:text-blue-400">inventory_2</span>
+              </div>
+            </div>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 relative z-10">Total</p>
+            <p className="text-2xl font-bold text-slate-900 dark:text-white relative z-10">{stats.total}</p>
+            <p className="text-[11px] text-slate-400 relative z-10">materiales</p>
           </div>
 
           {/* Óptimo */}
-          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 w-20 h-20 bg-emerald-500/8 dark:bg-emerald-500/12 rounded-full blur-[30px] group-hover:bg-emerald-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Stock óptimo</p>
-            <p className="mt-1 text-2xl font-bold text-emerald-600 dark:text-emerald-400 relative z-10">{stats.optimo}</p>
-            <p className="text-xs text-slate-400 relative z-10">sobre el mínimo</p>
+          <div className="glass-panel rounded-2xl p-4 sm:p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-lg hover:shadow-emerald-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-emerald-400 to-green-500 rounded-t-2xl" />
+            <div className="absolute -right-5 -top-5 w-24 h-24 bg-emerald-500/15 dark:bg-emerald-500/20 rounded-full blur-[35px] group-hover:bg-emerald-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-2.5">
+              <div className="inline-flex p-2 bg-emerald-50 dark:bg-emerald-500/15 rounded-lg border border-emerald-200/60 dark:border-emerald-500/25">
+                <span className="material-symbols-outlined text-[18px] text-emerald-600 dark:text-emerald-400">check_circle</span>
+              </div>
+            </div>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 relative z-10">Óptimo</p>
+            <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 relative z-10">{stats.optimo}</p>
+            <p className="text-[11px] text-slate-400 relative z-10">sobre mínimo</p>
           </div>
 
           {/* Mínimo */}
-          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 w-20 h-20 bg-amber-500/8 dark:bg-amber-500/12 rounded-full blur-[30px] group-hover:bg-amber-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Stock mínimo</p>
-            <p className="mt-1 text-2xl font-bold text-amber-600 dark:text-amber-400 relative z-10">{stats.minimo}</p>
-            <p className="text-xs text-slate-400 relative z-10">en nivel mínimo</p>
+          <div className="glass-panel rounded-2xl p-4 sm:p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-lg hover:shadow-amber-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-amber-400 to-orange-400 rounded-t-2xl" />
+            <div className="absolute -right-5 -top-5 w-24 h-24 bg-amber-500/15 dark:bg-amber-500/20 rounded-full blur-[35px] group-hover:bg-amber-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-2.5">
+              <div className="inline-flex p-2 bg-amber-50 dark:bg-amber-500/15 rounded-lg border border-amber-200/60 dark:border-amber-500/25">
+                <span className="material-symbols-outlined text-[18px] text-amber-600 dark:text-amber-400">warning</span>
+              </div>
+            </div>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 relative z-10">Mínimo</p>
+            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 relative z-10">{stats.minimo}</p>
+            <p className="text-[11px] text-slate-400 relative z-10">en límite</p>
           </div>
 
           {/* Crítico */}
-          <div className="glass-panel rounded-2xl p-5 relative overflow-hidden group">
-            <div className="absolute -right-4 -top-4 w-20 h-20 bg-red-500/8 dark:bg-red-500/12 rounded-full blur-[30px] group-hover:bg-red-500/15 transition-all duration-500" />
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400 relative z-10">Stock crítico</p>
-            <p className="mt-1 text-2xl font-bold text-red-600 dark:text-red-400 relative z-10">{stats.critico}</p>
-            <p className="text-xs text-slate-400 relative z-10">sin existencias</p>
+          <div className="glass-panel rounded-2xl p-4 sm:p-5 relative overflow-hidden group
+            hover:scale-[1.02] hover:shadow-lg hover:shadow-red-500/12 transition-all duration-300">
+            <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-red-400 to-rose-500 rounded-t-2xl" />
+            <div className="absolute -right-5 -top-5 w-24 h-24 bg-red-500/15 dark:bg-red-500/20 rounded-full blur-[35px] group-hover:bg-red-500/25 transition-all duration-500" />
+            <div className="relative z-10 mb-2.5">
+              <div className="inline-flex p-2 bg-red-50 dark:bg-red-500/15 rounded-lg border border-red-200/60 dark:border-red-500/25">
+                <span className="material-symbols-outlined text-[18px] text-red-600 dark:text-red-400">error</span>
+              </div>
+            </div>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 relative z-10">Crítico</p>
+            <p className="text-2xl font-bold text-red-600 dark:text-red-400 relative z-10">{stats.critico}</p>
+            <p className="text-[11px] text-slate-400 relative z-10">sin stock</p>
           </div>
         </div>
 
