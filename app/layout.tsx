@@ -31,6 +31,9 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "TriniumMX" }],
   creator: "TriniumMX",
+  other: {
+    "google": "notranslate",
+  },
   robots: {
     index: false,
     follow: false,
@@ -72,26 +75,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" translate="no" suppressHydrationWarning>
-      <head>
-        <meta name="google" content="notranslate" />
-        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+      {/* Material Symbols: link con precedence para que React 19 lo eleve al <head> */}
+      {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+      {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+      <link
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        rel="stylesheet"
+        precedence="default"
+      />
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        {/* Script de tema — inline síncrono para evitar flash en dark mode */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `
-              try {
-                if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-                  document.documentElement.classList.add('dark')
-                } else {
-                  document.documentElement.classList.remove('dark')
-                }
-              } catch (_) {}
-            `,
+            __html: `try{if(localStorage.theme==='dark'||(!('theme' in localStorage)&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}else{document.documentElement.classList.remove('dark')}}catch(_){}`,
           }}
         />
-      </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
         {children}
         <SileoProvider />
         <Analytics />
