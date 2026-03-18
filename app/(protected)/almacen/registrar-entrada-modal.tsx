@@ -356,7 +356,7 @@ export default function RegistrarEntradaModal({
 
         {/* ── Step 2: Formulario de entrada ────────────────────────────── */}
         {step === "form" && selected && (
-          <form onSubmit={handleVerResumen} className="px-6 py-5 space-y-5">
+          <form onSubmit={handleVerResumen} className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
 
             {/* Material seleccionado */}
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/30 px-4 py-3">

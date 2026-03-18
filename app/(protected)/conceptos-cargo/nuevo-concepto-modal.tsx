@@ -92,7 +92,7 @@ export default function NuevoConceptoModal({
           disabled={isPending}
         />
 
-        <form ref={formRef} onSubmit={handleSubmit} className="px-6 py-5 space-y-5">
+        <form ref={formRef} onSubmit={handleSubmit} className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
 
           {/* Info contextual */}
           <Alert variant="info">

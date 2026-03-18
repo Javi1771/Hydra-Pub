@@ -495,7 +495,7 @@ export default function RegistrarSalidaModal({ open, onClose, onSuccess, materia
 
         {/* ── Step 2: Formulario de salida ─────────────────────────────── */}
         {step === "form" && selected && (
-          <form onSubmit={handleVerResumen} className="px-6 py-5 space-y-5">
+          <form onSubmit={handleVerResumen} className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
 
             {/* Material seleccionado */}
             <div className="rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/30 px-4 py-3">

@@ -65,7 +65,7 @@ export const metadata: Metadata = {
   icons: {
     icon: "/favicon.ico",
     shortcut: "/favicon.ico",
-    apple: "/logos/logo_hydra_modo_oscuro.png",
+    apple: "/favicon.ico",
   },
 };
 

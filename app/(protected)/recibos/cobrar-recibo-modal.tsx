@@ -122,7 +122,7 @@ export default function CobrarReciboModal({
           disabled={isPending}
         />
 
-        <div className="px-6 py-5 space-y-5">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
           {/* Resumen */}
           <div className="rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 space-y-2 text-sm">
             <div className="flex justify-between">

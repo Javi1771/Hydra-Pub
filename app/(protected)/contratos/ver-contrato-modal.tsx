@@ -243,7 +243,7 @@ export default function VerContratoModal({
           disabled={isPending}
         />
 
-        <div className="px-6 py-5 space-y-6">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-6">
           {/* ── Datos del contrato ── */}
           <section className="space-y-3">
             <SectionDivider icon="description" label="Datos del contrato" />
