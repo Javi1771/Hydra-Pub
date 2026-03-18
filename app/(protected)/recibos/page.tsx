@@ -16,9 +16,11 @@ import type { EstadoRecibo } from "@/types/finance";
 import CobrarReciboModal      from "./cobrar-recibo-modal";
 import GenerarPDFModal        from "./generar-pdf-modal";
 import ReimprimirReciboModal  from "./reimprimir-recibo-modal";
+import dynamic from "next/dynamic";
 
 // Dynamic import — html5-qrcode accede a window/navigator, no es compatible con SSR
 const QrCameraScanner = dynamic(() => import("./qr-camera-scanner"), { ssr: false });
+
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -54,6 +56,8 @@ export default function RecibosPage() {
   const [periodo, setPeriodo] = useState(periodoActual);
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoRecibo | "">("");
   const [busqueda, setBusqueda] = useState("");
+  const [qrMode, setQrMode]           = useState(false);
+  const [qrScannedId, setQrScannedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [cobrando, setCobrando]           = useState<ReciboConSocio | null>(null);
   const [generandoPDF, setGenerandoPDF]   = useState(false);
@@ -105,6 +109,38 @@ export default function RecibosPage() {
       (r.numero_medidor ?? "").toLowerCase().includes(q)
     );
   }, [recibos, busqueda]);
+
+  // Al entrar en qrMode, limpiar cualquier búsqueda anterior
+  useEffect(() => {
+    if (qrMode) {
+      setBusqueda("");
+      setQrScannedId(null);
+    }
+  }, [qrMode]);
+
+  // Cuando el QR escaneado encuentra un recibo pendiente → abrir cobrar modal
+  useEffect(() => {
+    if (!qrMode || !qrScannedId || loading || cobrando) return;
+    const found = recibosFiltrados.find((r) => r.id === qrScannedId);
+    if (found?.estado === "pendiente") setCobrando(found);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrMode, qrScannedId, recibosFiltrados, loading]);
+
+  function handleQrScan(uuid: string) {
+    setQrScannedId(uuid);
+    setBusqueda(uuid); // dispara reload via useEffect
+  }
+
+  function handleQrClose() {
+    setQrMode(false);
+    setQrScannedId(null);
+    setBusqueda("");
+  }
+
+  function handleQrRescan() {
+    setQrScannedId(null);
+    setBusqueda("");
+  }
 
   const handlePagoSuccess = useCallback(() => {
     reload();
@@ -177,48 +213,154 @@ export default function RecibosPage() {
           />
         </div>
 
-        {/* Filtros */}
-        <div className="glass-panel rounded-2xl p-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="flex-1 min-w-[180px]">
-              <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Periodo</label>
-              <Select
-                value={periodo}
-                onChange={(e) => setPeriodo(e.target.value)}
-                className="w-full"
-              >
-                {periodoOptions.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </Select>
-            </div>
-
-            <div className="flex-1 min-w-[160px]">
-              <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Estado</label>
-              <Select
-                value={estadoFiltro}
-                onChange={(e) => setEstadoFiltro(e.target.value as EstadoRecibo | "")}
-                className="w-full"
-              >
-                <option value="">Todos</option>
-                <option value="pendiente">Pendiente</option>
-                <option value="pagado">Pagado</option>
-                <option value="vencido">Vencido</option>
-                <option value="cancelado">Cancelado</option>
-              </Select>
-            </div>
-
-            <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Buscar socio</label>
-              <Input
-                placeholder="Nombre, CURP, medidor o escanea QR..."
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                className="w-full"
+        {/* Filtros / QR Mode */}
+        {qrMode ? (
+          /* ── Panel QR ───────────────────────────────────────────────────── */
+          <div className="space-y-3">
+            {qrScannedId === null ? (
+              /* Cámara activa */
+              <QrCameraScanner
+                onScanSuccess={handleQrScan}
+                onClose={handleQrClose}
               />
+            ) : (
+              /* Resultado del escaneo */
+              <div className="rounded-2xl border-2 border-cyan-400 dark:border-cyan-500 bg-cyan-50 dark:bg-cyan-950/20 p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[20px] text-cyan-600 dark:text-cyan-400">
+                      qr_code_scanner
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-cyan-700 dark:text-cyan-300">QR escaneado</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate max-w-[260px]">
+                        {qrScannedId}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleQrRescan}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
+                        border border-cyan-300 dark:border-cyan-600 text-cyan-700 dark:text-cyan-300
+                        hover:bg-cyan-100 dark:hover:bg-cyan-900/30 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">photo_camera</span>
+                      Escanear otro
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleQrClose}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200
+                        hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                      aria-label="Salir del modo QR"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">close</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Estado del recibo encontrado */}
+                {loading ? (
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+                    <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                    Buscando recibo…
+                  </p>
+                ) : recibosFiltrados.length === 0 ? (
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400 font-medium">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    No se encontró ningún recibo con este código QR.
+                  </p>
+                ) : (() => {
+                  const r = recibosFiltrados[0];
+                  return (
+                    <div className="mt-3 flex items-center justify-between rounded-lg bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 px-4 py-3 text-sm">
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-slate-900 dark:text-white">{r.socio_nombre}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{r.direccion_suministro || "—"}</p>
+                      </div>
+                      <div className="text-right space-y-1">
+                        <p className="font-mono font-bold text-slate-900 dark:text-white">{formatMXN(r.total)}</p>
+                        {r.estado === "pendiente" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            <span className="material-symbols-outlined text-[12px]">pending</span>
+                            Pendiente — abriendo cobro…
+                          </span>
+                        ) : r.estado === "pagado" ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-700 dark:text-green-400">
+                            <span className="material-symbols-outlined text-[12px]">check_circle</span>
+                            Ya pagado
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-500 capitalize">{r.estado}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ── Filtros normales ────────────────────────────────────────────── */
+          <div className="glass-panel rounded-2xl p-4">
+            <div className="flex flex-wrap gap-3">
+              <div className="flex-1 min-w-[180px]">
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Periodo</label>
+                <Select
+                  value={periodo}
+                  onChange={(e) => setPeriodo(e.target.value)}
+                  className="w-full"
+                >
+                  {periodoOptions.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="flex-1 min-w-[160px]">
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Estado</label>
+                <Select
+                  value={estadoFiltro}
+                  onChange={(e) => setEstadoFiltro(e.target.value as EstadoRecibo | "")}
+                  className="w-full"
+                >
+                  <option value="">Todos</option>
+                  <option value="pendiente">Pendiente</option>
+                  <option value="pagado">Pagado</option>
+                  <option value="vencido">Vencido</option>
+                  <option value="cancelado">Cancelado</option>
+                </Select>
+              </div>
+
+              <div className="flex-1 min-w-[200px]">
+                <label className="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Buscar socio</label>
+                <Input
+                  placeholder="Nombre, CURP o número de medidor..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => setQrMode(true)}
+                  title="Buscar por código QR"
+                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 dark:border-white/[0.08]
+                    bg-white dark:bg-white/[0.03] text-slate-600 dark:text-slate-300
+                    hover:border-cyan-400 hover:text-cyan-600 dark:hover:border-cyan-500 dark:hover:text-cyan-400
+                    text-sm font-medium transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px]">qr_code_scanner</span>
+                  Escanear QR
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Tabla */}
         {loading ? (
