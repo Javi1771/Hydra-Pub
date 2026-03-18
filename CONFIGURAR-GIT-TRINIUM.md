@@ -70,27 +70,48 @@ origin   https://github.com/TriniumMX/Hydra-Real.git (push)
 
 ---
 
-## Paso 4 — Autenticarte con la cuenta TriniumMX en GitHub
+## Paso 4 — Autenticarte con la cuenta TriniumMX en GitHub (GitHub CLI)
 
-Windows usa el **Administrador de credenciales** para guardar el token de GitHub. La primera vez que hagas un `push` te pedirá autenticarte.
+Usamos **GitHub CLI (`gh`)** para autenticarnos. Es el método más limpio porque maneja las credenciales automáticamente sin tocar el Administrador de credenciales de Windows.
 
-### Opción A — Autenticación automática al hacer push (recomendado)
+### 4.1 — Instalar gh
 
-1. Intenta hacer un push normal:
-   ```bash
-   git push origin main
-   ```
-2. Windows abrirá el navegador o una ventana de inicio de sesión de GitHub.
-3. Inicia sesión con la cuenta **TriniumMX** (no con tu cuenta personal).
-4. El token queda guardado en el Administrador de credenciales de Windows y no te lo vuelve a pedir.
+Descarga el instalador desde: https://cli.github.com
 
-### Opción B — Personal Access Token (PAT) manual
+### 4.2 — Iniciar sesión con la cuenta TriniumMX
 
-Si el método automático no funciona:
+Abre una terminal (cmd o PowerShell) y ejecuta:
 
-1. Ve a GitHub → Settings → Developer settings → [Personal Access Tokens](https://github.com/settings/tokens) → **Tokens (classic)**
-2. Genera un token con permisos: `repo`, `workflow`
-3. Al hacer push, cuando te pida contraseña, pega el token (no la contraseña de la cuenta).
+```bash
+gh auth login
+```
+
+Responde las preguntas así:
+
+```
+? Where do you use GitHub?                          GitHub.com
+? What is your preferred protocol for Git operations? HTTPS
+? Authenticate Git with your GitHub credentials?    Yes
+? How would you like to authenticate GitHub CLI?    Login with a web browser
+```
+
+Te dará un **código de un solo uso**, por ejemplo `EE1F-40FF`. Cópialo, abre el navegador en https://github.com/login/device, pégalo e inicia sesión con la cuenta **TriniumMX**.
+
+Al terminar verás:
+
+```
+✓ Authentication complete.
+✓ Configured git protocol
+✓ Logged in as TriniumMX
+```
+
+### 4.3 — Verificar sesión activa
+
+```bash
+gh auth status
+```
+
+Debe mostrar `Logged in to github.com account TriniumMX`.
 
 ---
 
@@ -106,27 +127,36 @@ Debe mostrar `Trinium <triniummx@gmail.com>` como autor de tus commits.
 
 ---
 
-## Si ya tienes credenciales de otra cuenta guardadas
+## Si ya tienes sesión de otra cuenta en gh
 
-Si Windows tiene guardadas las credenciales de tu cuenta personal y al hacer push sube con esa cuenta en lugar de TriniumMX:
+Si `gh auth status` muestra tu cuenta personal en lugar de TriniumMX:
 
-1. Abre el **Administrador de credenciales de Windows**
-   (Busca "Credential Manager" o "Administrador de credenciales" en el menú Inicio)
-2. Ve a **Credenciales de Windows**
-3. Busca entradas de `github.com` y elimínalas
-4. El siguiente `push` te pedirá iniciar sesión — usa la cuenta TriniumMX
+```bash
+gh auth logout
+gh auth login
+```
+
+Repite el Paso 4.2 iniciando sesión con TriniumMX.
 
 ---
 
 ## Resumen rápido (copiar y pegar)
 
 ```bash
-# Dentro de la carpeta del proyecto
+# 1. Instalar gh desde https://cli.github.com y autenticarse con TriniumMX
+gh auth login
+# Elegir: GitHub.com → HTTPS → Yes → Login with a web browser
+
+# 2. Dentro de la carpeta del proyecto, configurar usuario local
 git config --local user.name  "Trinium"
 git config --local user.email "triniummx@gmail.com"
-git remote add hydra1 https://github.com/TriniumMX/hydra1.0.git
 
-# Verificar
+# 3. Agregar remotes
+git remote add hydra1 https://github.com/TriniumMX/hydra1.0.git
+# (origin ya apunta a Hydra-Real.git si clonaste desde ahí)
+
+# 4. Verificar todo
+gh auth status
 git config user.name
 git config user.email
 git remote -v
