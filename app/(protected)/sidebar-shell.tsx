@@ -113,46 +113,49 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
 
         {/* ── Logo + Identidad ── */}
         <div className={`shrink-0 flex flex-col items-center pt-7 pb-4 transition-all duration-300 ${collapsed ? 'md:px-2 px-6' : 'px-6'}`}>
-          {collapsed ? (
-            <div className="hidden md:flex">
-              <Link
-                href="/dashboard"
-                title="Hydra — Ir al dashboard"
-                className="w-10 h-10 rounded-xl flex items-center justify-center
-                  bg-gradient-to-br from-[var(--color-primary)]/15 to-sky-500/10
-                  dark:from-[var(--color-primary)]/25 dark:to-sky-400/10
-                  border border-[var(--color-primary)]/20 dark:border-sky-500/20
-                  hover:scale-105 transition-transform duration-200 shadow-sm"
-              >
-                <span className="material-symbols-outlined text-[20px] text-[var(--color-primary)] dark:text-sky-400">
-                  water_drop
-                </span>
-              </Link>
-            </div>
-          ) : null}
 
-          {/* Logo expandido siempre visible en móvil, o cuando no está colapsado en desktop */}
-          <div className={`flex flex-col items-center gap-2 w-full ${collapsed ? 'md:hidden' : ''}`}>
-            {/* Badge de logo — mismo en ambos modos, base oscura siempre */}
-            <Link href="/dashboard" className="block group">
+          {/* Icono mini — solo desktop, entra/sale con fade+scale */}
+          <div className={`hidden md:flex justify-center w-full
+            overflow-hidden transition-all duration-300 ease-in-out
+            ${collapsed ? 'max-h-[52px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}
+          >
+            <Link
+              href="/dashboard"
+              title="Hydra — Ir al dashboard"
+              className="w-10 h-10 rounded-xl flex items-center justify-center
+                bg-gradient-to-br from-[var(--color-primary)]/15 to-sky-500/10
+                dark:from-[var(--color-primary)]/25 dark:to-sky-400/10
+                border border-[var(--color-primary)]/20 dark:border-sky-500/20
+                hover:scale-105 transition-transform duration-200 shadow-sm"
+            >
+              <span className="material-symbols-outlined text-[20px] text-[var(--color-primary)] dark:text-sky-400">
+                water_drop
+              </span>
+            </Link>
+          </div>
+
+          {/* Badge logo + nombre — siempre en móvil, animado en desktop */}
+          <div className={`flex flex-col items-center gap-2 w-full
+            overflow-hidden transition-all duration-300 ease-in-out
+            ${collapsed ? 'md:max-h-0 md:opacity-0 md:pointer-events-none' : 'max-h-[220px] opacity-100'}`}
+          >
+            <Link href="/dashboard" className="block group w-full">
               <div
                 className="p-[1.5px] rounded-2xl overflow-hidden will-change-transform
-                  shadow-md shadow-black/25 dark:shadow-black/50
-                  transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-sky-400/25"
-                style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.65) 0%,rgba(12,109,140,.85) 50%,rgba(10,79,111,.95) 100%)' }}
+                  shadow-sm dark:shadow-black/40
+                  transition-shadow duration-300 group-hover:shadow-md group-hover:shadow-sky-400/20"
+                style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.60) 0%,rgba(12,109,140,.80) 50%,rgba(10,79,111,.90) 100%)' }}
               >
-                {/* Base oscura translúcida — mix-blend-screen proyecta el logo sin apagar colores */}
-                <div
-                  className="rounded-[14px] px-4 py-2.5 backdrop-blur-xl"
-                  style={{ background: 'rgba(7,21,40,0.82)' }}
-                >
+                {/* Modo claro: teal translúcido suave · Modo oscuro: navy profundo */}
+                <div className="rounded-[14px] px-3 py-2 backdrop-blur-xl
+                  bg-[#0C6D8C]/40 dark:bg-[#071528]/85">
                   <Image
                     src="/logos/logo_hydra_modo_oscuro.png"
                     alt="Hydra"
                     width={220}
                     height={93}
                     priority
-                    className="h-auto w-[168px] mix-blend-screen"
+                    className="h-auto w-full mix-blend-screen"
                   />
                 </div>
               </div>
