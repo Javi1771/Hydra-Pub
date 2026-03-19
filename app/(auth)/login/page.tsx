@@ -228,21 +228,23 @@ export default function LoginPage() {
         className="hyd-logo-wrap hidden lg:flex flex-col items-center justify-center gap-8 absolute"
         style={{ zIndex: 10, top: '0', bottom: '0', left: '0', width: '55%' }}
       >
-        {/* Desktop: badge con borde degradado + panel blanco + multiply */}
+        {/* Desktop: badge oscuro translúcido, letras blancas siempre visibles */}
         <div
           className="p-[2px] rounded-3xl overflow-hidden will-change-transform
-            backdrop-blur-sm
-            shadow-[0_8px_48px_rgba(0,0,0,0.50),0_2px_12px_rgba(0,0,0,0.30)]"
+            shadow-[0_8px_48px_rgba(0,0,0,0.55),0_2px_12px_rgba(0,0,0,0.30)]"
           style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.55) 0%,rgba(12,109,140,.80) 50%,rgba(10,79,111,.95) 100%)' }}
         >
-          <div className="rounded-[22px] bg-white px-10 py-7">
+          <div
+            className="rounded-[22px] px-10 py-7 backdrop-blur-xl"
+            style={{ background: 'rgba(7,21,40,0.82)' }}
+          >
             <Image
               src="/logos/logo_hydra_modo_oscuro.png"
               alt="Hydra by TRINIUM"
               width={520}
               height={220}
               priority
-              className="w-[280px] xl:w-[360px] 2xl:w-[400px] h-auto mix-blend-multiply"
+              className="w-[280px] xl:w-[360px] 2xl:w-[400px] h-auto mix-blend-screen"
             />
           </div>
         </div>
@@ -290,17 +292,19 @@ export default function LoginPage() {
 
           {/* Logo móvil — flujo normal, sin absolute, no se superpone */}
           <div className="lg:hidden shrink-0 pt-4">
-            {/* Móvil: badge unificado — mismo en ambos modos */}
+            {/* Móvil: badge oscuro translúcido — mismo en ambos modos */}
             <div className="flex justify-center">
               <div
                 className="p-[1.5px] rounded-2xl overflow-hidden will-change-transform
-                  backdrop-blur-sm
-                  shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
+                  shadow-[0_4px_24px_rgba(0,0,0,0.40)]"
                 style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.60) 0%,rgba(12,109,140,.82) 50%,rgba(10,79,111,.95) 100%)' }}
               >
-                <div className="rounded-[14px] bg-white px-5 py-3">
+                <div
+                  className="rounded-[14px] px-5 py-3 backdrop-blur-xl"
+                  style={{ background: 'rgba(7,21,40,0.82)' }}
+                >
                   <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
-                    className="w-[175px] sm:w-[210px] h-auto mix-blend-multiply"
+                    className="w-[175px] sm:w-[210px] h-auto mix-blend-screen"
                   />
                 </div>
               </div>

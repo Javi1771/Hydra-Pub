@@ -133,23 +133,26 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
 
           {/* Logo expandido siempre visible en móvil, o cuando no está colapsado en desktop */}
           <div className={`flex flex-col items-center gap-2 w-full ${collapsed ? 'md:hidden' : ''}`}>
-            {/* Badge de logo — mismo en ambos modos */}
+            {/* Badge de logo — mismo en ambos modos, base oscura siempre */}
             <Link href="/dashboard" className="block group">
               <div
                 className="p-[1.5px] rounded-2xl overflow-hidden will-change-transform
-                  backdrop-blur-sm
-                  shadow-md shadow-black/20 dark:shadow-black/50
+                  shadow-md shadow-black/25 dark:shadow-black/50
                   transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-sky-400/25"
                 style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.65) 0%,rgba(12,109,140,.85) 50%,rgba(10,79,111,.95) 100%)' }}
               >
-                <div className="rounded-[14px] bg-white px-4 py-2.5">
+                {/* Base oscura translúcida — mix-blend-screen proyecta el logo sin apagar colores */}
+                <div
+                  className="rounded-[14px] px-4 py-2.5 backdrop-blur-xl"
+                  style={{ background: 'rgba(7,21,40,0.82)' }}
+                >
                   <Image
                     src="/logos/logo_hydra_modo_oscuro.png"
                     alt="Hydra"
                     width={220}
                     height={93}
                     priority
-                    className="h-auto w-[168px] mix-blend-multiply"
+                    className="h-auto w-[168px] mix-blend-screen"
                   />
                 </div>
               </div>
