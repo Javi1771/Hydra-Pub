@@ -82,77 +82,6 @@ function makeMarkerIcon(dark: boolean): google.maps.Icon {
   };
 }
 
-// ── Estilos del InfoWindow nativo — tematizados ──────────────────────────────
-
-function applyInfoWindowTheme(dark: boolean) {
-  let el = document.getElementById("gm-iw-theme") as HTMLStyleElement | null;
-  if (!el) {
-    el = document.createElement("style");
-    el.id = "gm-iw-theme";
-    document.head.appendChild(el);
-  }
-
-  const bg      = dark ? "#1e293b"                      : "#ffffff";
-  const border  = dark ? "#334155"                      : "#e2e8f0";
-  const shadow  = dark ? "0 8px 32px rgba(0,0,0,.55)"  : "0 4px 20px rgba(0,0,0,.12)";
-  const text    = dark ? "#e2e8f0"                      : "#1e293b";
-  const subtext = dark ? "#94a3b8"                      : "#64748b";
-  const link    = dark ? "#38bdf8"                      : "#1337ec";
-  const closeIc = dark ? "#94a3b8"                      : "#64748b";
-
-  el.textContent = `
-    /* ── Bubble ── */
-    .gm-style-iw-c {
-      background: ${bg} !important;
-      border: 1px solid ${border} !important;
-      box-shadow: ${shadow} !important;
-      border-radius: 14px !important;
-      padding: 0 !important;
-    }
-    /* ── Cola (tail) ── */
-    .gm-style-iw-t::after {
-      background: ${bg} !important;
-      box-shadow: 2px 4px 8px rgba(0,0,0,.2) !important;
-    }
-    /* ── Área de contenido ── */
-    .gm-style-iw-d {
-      overflow: hidden !important;
-    }
-    /* ── Todo el texto dentro del bubble ── */
-    .gm-style-iw-c *:not(button):not(button *) {
-      color: ${text} !important;
-    }
-    /* ── Nombre del lugar (título principal) ── */
-    .gm-style-iw-c h3,
-    .gm-style-iw-c .gm-title {
-      color: ${text} !important;
-      font-weight: 600 !important;
-      font-size: 14px !important;
-    }
-    /* ── Dirección y subtextos ── */
-    .gm-style-iw-c address,
-    .gm-style-iw-c span,
-    .gm-style-iw-c p {
-      color: ${subtext} !important;
-      font-size: 12px !important;
-    }
-    /* ── Links (cómo llegar, ver en maps, etc.) ── */
-    .gm-style-iw-c a,
-    .gm-style-iw-c a span {
-      color: ${link} !important;
-    }
-    /* ── Botón ✕ cerrar ── */
-    .gm-style-iw-chr {
-      background: transparent !important;
-    }
-    .gm-style-iw-chr button span {
-      background-color: ${closeIc} !important;
-      width: 12px !important;
-      height: 12px !important;
-    }
-  `;
-}
-
 // ── Hook detección de tema (sin setState dentro de effect) ───────────────────
 
 function useDarkMode() {
@@ -197,9 +126,8 @@ export default function LocationMap({
     mapRef.current = map;
   }, []);
 
-  // Aplicar/actualizar tema del InfoWindow y mapa al cambiar dark
+  // Actualizar estilos del mapa al cambiar tema
   useEffect(() => {
-    applyInfoWindowTheme(dark);
     if (mapRef.current) {
       mapRef.current.setOptions({ styles: dark ? DARK_STYLES : LIGHT_STYLES });
     }
