@@ -228,18 +228,23 @@ export default function LoginPage() {
         className="hyd-logo-wrap hidden lg:flex flex-col items-center justify-center gap-8 absolute"
         style={{ zIndex: 10, top: '0', bottom: '0', left: '0', width: '55%' }}
       >
-        {/* Desktop: contenedor blanco + multiply elimina el fondo blanco del logo */}
-        <div className="bg-white rounded-3xl px-10 py-7
-          shadow-[0_8px_48px_rgba(0,0,0,0.45),0_2px_12px_rgba(0,0,0,0.30)]
-          ring-1 ring-white/20">
-          <Image
-            src="/logos/logo_hydra_modo_oscuro.png"
-            alt="Hydra by TRINIUM"
-            width={520}
-            height={220}
-            priority
-            className="w-[280px] xl:w-[360px] 2xl:w-[400px] h-auto mix-blend-multiply"
-          />
+        {/* Desktop: badge con borde degradado + panel blanco + multiply */}
+        <div
+          className="p-[2px] rounded-3xl overflow-hidden will-change-transform
+            backdrop-blur-sm
+            shadow-[0_8px_48px_rgba(0,0,0,0.50),0_2px_12px_rgba(0,0,0,0.30)]"
+          style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.55) 0%,rgba(12,109,140,.80) 50%,rgba(10,79,111,.95) 100%)' }}
+        >
+          <div className="rounded-[22px] bg-white px-10 py-7">
+            <Image
+              src="/logos/logo_hydra_modo_oscuro.png"
+              alt="Hydra by TRINIUM"
+              width={520}
+              height={220}
+              priority
+              className="w-[280px] xl:w-[360px] 2xl:w-[400px] h-auto mix-blend-multiply"
+            />
+          </div>
         </div>
 
         {/* Divisor ornamental */}
@@ -285,21 +290,21 @@ export default function LoginPage() {
 
           {/* Logo móvil — flujo normal, sin absolute, no se superpone */}
           <div className="lg:hidden shrink-0 pt-4">
-            {/* móvil dark: contenedor blanco + multiply elimina el fondo del logo */}
-            <div className="hidden dark:flex justify-center">
-              <div className="bg-white rounded-2xl px-5 py-3
-                shadow-[0_4px_24px_rgba(0,0,0,0.40)]
-                ring-1 ring-white/20">
-                <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
-                  className="w-[180px] sm:w-[215px] h-auto mix-blend-multiply"
-                />
+            {/* Móvil: badge unificado — mismo en ambos modos */}
+            <div className="flex justify-center">
+              <div
+                className="p-[1.5px] rounded-2xl overflow-hidden will-change-transform
+                  backdrop-blur-sm
+                  shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
+                style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.60) 0%,rgba(12,109,140,.82) 50%,rgba(10,79,111,.95) 100%)' }}
+              >
+                <div className="rounded-[14px] bg-white px-5 py-3">
+                  <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
+                    className="w-[175px] sm:w-[210px] h-auto mix-blend-multiply"
+                  />
+                </div>
               </div>
             </div>
-            {/* móvil light: multiply directo sobre fondo claro del background */}
-            <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
-              className="block dark:hidden w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-multiply"
-              style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.18))' }}
-            />
           </div>
 
         {/* ── Card glassmórfico ──────────────────────── */}

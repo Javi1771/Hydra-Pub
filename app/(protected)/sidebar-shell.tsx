@@ -133,29 +133,25 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
 
           {/* Logo expandido siempre visible en móvil, o cuando no está colapsado en desktop */}
           <div className={`flex flex-col items-center gap-2 w-full ${collapsed ? 'md:hidden' : ''}`}>
-            <Link href="/dashboard" className="block">
-              {/* Modo claro: multiply directo — sidebar blanco elimina el fondo blanco del logo */}
-              <Image
-                src="/logos/logo_hydra_modo_claro.png"
-                alt="Hydra"
-                width={220}
-                height={93}
-                priority
-                className="block dark:hidden h-auto w-[190px] mix-blend-multiply"
-              />
-              {/* Modo oscuro: contenedor blanco + multiply — el fondo del logo desaparece sobre el blanco */}
-              <div className="hidden dark:flex items-center justify-center
-                bg-white rounded-2xl px-4 py-2.5
-                shadow-lg shadow-black/30
-                ring-1 ring-black/5">
-                <Image
-                  src="/logos/logo_hydra_modo_oscuro.png"
-                  alt="Hydra"
-                  width={220}
-                  height={93}
-                  priority
-                  className="h-auto w-[168px] mix-blend-multiply"
-                />
+            {/* Badge de logo — mismo en ambos modos */}
+            <Link href="/dashboard" className="block group">
+              <div
+                className="p-[1.5px] rounded-2xl overflow-hidden will-change-transform
+                  backdrop-blur-sm
+                  shadow-md shadow-black/20 dark:shadow-black/50
+                  transition-shadow duration-300 group-hover:shadow-lg group-hover:shadow-sky-400/25"
+                style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.65) 0%,rgba(12,109,140,.85) 50%,rgba(10,79,111,.95) 100%)' }}
+              >
+                <div className="rounded-[14px] bg-white px-4 py-2.5">
+                  <Image
+                    src="/logos/logo_hydra_modo_oscuro.png"
+                    alt="Hydra"
+                    width={220}
+                    height={93}
+                    priority
+                    className="h-auto w-[168px] mix-blend-multiply"
+                  />
+                </div>
               </div>
             </Link>
 
