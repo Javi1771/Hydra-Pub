@@ -228,18 +228,19 @@ export default function LoginPage() {
         className="hyd-logo-wrap hidden lg:flex flex-col items-center justify-center gap-8 absolute"
         style={{ zIndex: 10, top: '0', bottom: '0', left: '0', width: '55%' }}
       >
-        {/* Desktop: fondo oscuro → logo claro (fondo negro) + screen elimina el negro */}
-        <Image
-          src="/logos/logo_hydra_modo_claro.png"
-          alt="Hydra by TRINIUM"
-          width={520}
-          height={220}
-          priority
-          className="w-[360px] xl:w-[460px] 2xl:w-[500px] h-auto mix-blend-screen"
-          style={{
-            filter: 'drop-shadow(0 0 55px rgba(41,182,246,.45)) drop-shadow(0 8px 32px rgba(0,0,0,.55))',
-          }}
-        />
+        {/* Desktop: contenedor blanco + multiply elimina el fondo blanco del logo */}
+        <div className="bg-white rounded-3xl px-10 py-7
+          shadow-[0_8px_48px_rgba(0,0,0,0.45),0_2px_12px_rgba(0,0,0,0.30)]
+          ring-1 ring-white/20">
+          <Image
+            src="/logos/logo_hydra_modo_claro.png"
+            alt="Hydra by TRINIUM"
+            width={520}
+            height={220}
+            priority
+            className="w-[280px] xl:w-[360px] 2xl:w-[400px] h-auto mix-blend-multiply"
+          />
+        </div>
 
         {/* Divisor ornamental */}
         <div className="flex items-center gap-3" style={{ width: '75%', maxWidth: 300 }}>
@@ -284,13 +285,18 @@ export default function LoginPage() {
 
           {/* Logo móvil — flujo normal, sin absolute, no se superpone */}
           <div className="lg:hidden shrink-0 pt-4">
-            {/* móvil dark: fondo oscuro → logo claro (fondo negro) + screen elimina el negro */}
+            {/* móvil dark: contenedor blanco + multiply elimina el fondo del logo */}
+            <div className="hidden dark:flex justify-center">
+              <div className="bg-white rounded-2xl px-5 py-3
+                shadow-[0_4px_24px_rgba(0,0,0,0.40)]
+                ring-1 ring-white/20">
+                <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
+                  className="w-[180px] sm:w-[215px] h-auto mix-blend-multiply"
+                />
+              </div>
+            </div>
+            {/* móvil light: multiply directo sobre fondo claro del background */}
             <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
-              className="hidden dark:block w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-screen"
-              style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.45))' }}
-            />
-            {/* móvil light: fondo claro → logo oscuro (fondo blanco) + multiply elimina el blanco */}
-            <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
               className="block dark:hidden w-[200px] sm:w-[240px] h-auto mx-auto mix-blend-multiply"
               style={{ filter: 'drop-shadow(0 4px 18px rgba(0,0,0,.18))' }}
             />
