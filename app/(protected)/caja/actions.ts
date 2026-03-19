@@ -44,7 +44,7 @@ export async function obtenerPeriodosDisponibles(): Promise<
     .select("periodo")
     .order("periodo", { ascending: false });
 
-  const guardados: string[] = (data ?? []).map((r: any) => r.periodo as string);
+  const guardados: string[] = (data ?? []).map((r) => r.periodo);
 
   // Unir el actual (primero) con los guardados; eliminar duplicados
   const todos = Array.from(new Set([periodoActual, ...guardados]));
@@ -107,7 +107,7 @@ export async function obtenerResumenPagos(
     total_general: 0,
   };
 
-  for (const row of data as any[]) {
+  for (const row of data) {
     const metodo = (row.metodo_pago ?? "efectivo") as string;
     const monto  = Number(row.total ?? 0);
 
@@ -128,7 +128,7 @@ export async function obtenerResumenPagos(
   }
 
   // Multas de asamblea cobradas en recibos del periodo
-  const reciboIds = (data as any[]).map((r) => r.id) as string[];
+  const reciboIds = data.map((r) => r.id);
   if (reciboIds.length > 0) {
     const { data: multasData } = await supabase
       .from("detalle_recibo")
@@ -138,7 +138,7 @@ export async function obtenerResumenPagos(
 
     if (multasData?.length) {
       result.multas.count = multasData.length;
-      result.multas.total = multasData.reduce((sum, m: any) => sum + Number(m.subtotal ?? 0), 0);
+      result.multas.total = multasData.reduce((sum, m) => sum + Number(m.subtotal ?? 0), 0);
     }
   }
 
