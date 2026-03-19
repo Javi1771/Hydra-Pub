@@ -21,10 +21,12 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
 
-  // Cerrar sidebar en mobile al navegar
-  useEffect(() => {
+  // Cerrar sidebar en mobile al navegar — setState durante render, no en effect
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
     setMobileOpen(false);
-  }, [pathname]);
+  }
 
   // Cerrar sidebar en mobile al redimensionar a desktop
   useEffect(() => {
@@ -148,7 +150,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
               >
                 {/* Claro: vidrio blanco + multiply (fondo del logo desaparece) · Oscuro: navy + screen */}
                 <div className="rounded-[14px] px-3 py-2 backdrop-blur-md
-                  bg-white/80 dark:bg-[#071528]/85">
+                  bg-[#0A4F6F]/20 dark:bg-[#071530]/85">
                   <Image
                     src="/logos/logo_hydra_modo_oscuro.png"
                     alt="Hydra"
