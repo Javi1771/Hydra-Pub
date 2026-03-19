@@ -150,14 +150,14 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
               >
                 {/* Claro: vidrio blanco + multiply (fondo del logo desaparece) · Oscuro: navy + screen */}
                 <div className="rounded-[14px] px-3 py-2 backdrop-blur-md
-                  bg-[#0A4F6F]/20 dark:bg-[#071530]/85">
+                  bg-[#071530]/85">
                   <Image
                     src="/logos/logo_hydra_modo_oscuro.png"
                     alt="Hydra"
                     width={220}
                     height={93}
                     priority
-                    className="h-auto w-full mix-blend-multiply dark:mix-blend-screen"
+                    className="h-auto w-full mix-blend-screen"
                   />
                 </div>
               </div>
