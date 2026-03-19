@@ -52,17 +52,20 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         />
       )}
 
-      {/* ── Botón hamburguesa (solo móvil, cuando sidebar está cerrado) ── */}
+      {/* ── Botón hamburguesa (solo móvil/tablet, cuando sidebar está cerrado) ── */}
       <button
         onClick={() => setMobileOpen(true)}
         aria-label="Abrir menú"
         className={`
-          fixed top-0 left-0 z-50 h-[68px] w-12 flex items-center justify-center
-          lg:hidden transition-opacity duration-200
-          ${mobileOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}
+          fixed top-3 left-3 z-50 w-10 h-10 flex items-center justify-center rounded-xl
+          bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm
+          border border-slate-200 dark:border-slate-700
+          shadow-sm hover:shadow-md
+          lg:hidden transition-all duration-200
+          ${mobileOpen ? 'opacity-0 pointer-events-none scale-90' : 'opacity-100 scale-100'}
         `}
       >
-        <span className="material-symbols-outlined text-[22px] text-slate-600 dark:text-slate-300">
+        <span className="material-symbols-outlined text-[20px] text-slate-600 dark:text-slate-300">
           menu
         </span>
       </button>

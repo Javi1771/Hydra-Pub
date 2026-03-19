@@ -55,7 +55,7 @@ export default function RegistroSociosPage() {
         bg-white dark:bg-[#0d1117]
         sticky top-0 z-30 transition-colors shrink-0">
 
-        <div className="flex flex-col justify-center gap-0.5 pl-10 sm:pl-0 min-w-0 flex-1">
+        <div className="flex flex-col justify-center gap-0.5 pl-10 lg:pl-0 min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="material-symbols-outlined text-[13px] text-slate-400 dark:text-slate-500">group</span>
             <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-widest">Registro</span>
