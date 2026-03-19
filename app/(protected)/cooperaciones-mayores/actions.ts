@@ -323,3 +323,46 @@ export async function registrarPagoCooperacion(
 
   return { success: true, recibo_id: reciboId ?? undefined };
 }
+
+/**
+ * Busca el recibo pagado asociado a una cooperación mayor.
+ * Recibe contrato_id y concepto_id directamente (ya disponibles en el cliente)
+ * para evitar un roundtrip extra.
+ *
+ * Estrategia:
+ *   1. Busca recibos pagados tipo 'cooperacion' para el contrato, ordenados por fecha desc.
+ *   2. Intenta coincidencia exacta por concepto_id en detalle_recibo.
+ *   3. Fallback: devuelve el más reciente si no hay coincidencia exacta
+ *      (cubre casos donde detalle_recibo.concepto_id fue null al crear el recibo).
+ */
+export async function obtenerReciboIdCooperacion(
+  contrato_id: string,
+  concepto_id: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+
+  const { data: recibos } = await supabase
+    .from("recibos")
+    .select("id")
+    .eq("contrato_id", contrato_id)
+    .eq("tipo", "cooperacion")
+    .eq("estado", "pagado")
+    .order("pagado_en", { ascending: false });
+
+  if (!recibos?.length) return null;
+
+  const reciboIds = recibos.map((r: any) => r.id as string);
+
+  // Coincidencia exacta por concepto_id en detalle_recibo
+  const { data: detalle } = await supabase
+    .from("detalle_recibo")
+    .select("recibo_id")
+    .eq("concepto_id", concepto_id)
+    .in("recibo_id", reciboIds)
+    .maybeSingle();
+
+  if (detalle?.recibo_id) return detalle.recibo_id;
+
+  // Fallback: recibo pagado más reciente de tipo cooperacion para este contrato
+  return reciboIds[0] ?? null;
+}

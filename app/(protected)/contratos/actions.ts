@@ -409,6 +409,10 @@ async function asignarCooperacionesANuevoContrato(
     const fechaInicio = cc.fecha_inicio_cobro ?? hoy;
     const fechaFin    = new Date(fechaInicio);
     fechaFin.setMonth(fechaFin.getMonth() + duracion);
+    const fechaFinStr = fechaFin.toISOString().slice(0, 10);
+
+    // Omitir cooperaciones ya vencidas
+    if (fechaFinStr < hoy) continue;
 
     const { error } = await supabase.from("cooperacion_socios").insert({
       concepto_id:   cc.id,
@@ -416,12 +420,12 @@ async function asignarCooperacionesANuevoContrato(
       monto_total:   precio,
       cuota_mensual: cuota,
       fecha_inicio:  fechaInicio,
-      fecha_fin:     fechaFin.toISOString().slice(0, 10),
+      fecha_fin:     fechaFinStr,
       estado:        "pendiente",
     });
 
-    // Si ya existe (23505 = unique_violation), simplemente continuamos
-    if (error && !error.message.includes("duplicate") && !error.code?.includes("23505")) continue;
+    // Si ya existe (u otro error), no crear el recibo pendiente
+    if (error) continue;
 
     // Para cooperaciones grandes (>=1000): crear recibo pendiente independiente
     if (precio >= 1000) {

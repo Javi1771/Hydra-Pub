@@ -254,6 +254,134 @@ export async function generarRecibosDelPeriodo(
 
   const sinReciboIds = sinRecibo.map((c) => c.id);
 
+  // ── Lazy sync: asegura que todos los contratos sin recibo tengan sus
+  //    cooperacion_socios activas asignadas (por si fallaron asignaciones previas) ──
+  {
+    const { data: coopsActivas } = await supabase
+      .from("conceptos_cargo")
+      .select("id, clave, descripcion, precio, duracion_meses, fecha_inicio_cobro")
+      .eq("tipo", "cooperacion")
+      .eq("activo", true);
+
+    const coopsVigentes = (coopsActivas ?? []).filter((cc: any) => {
+      const duracion    = cc.duracion_meses ?? 1;
+      const fechaInicio = cc.fecha_inicio_cobro ?? hoy;
+      const fechaFin    = new Date(fechaInicio);
+      fechaFin.setMonth(fechaFin.getMonth() + duracion);
+      return fechaFin.toISOString().slice(0, 10) >= hoy;
+    }) as any[];
+
+    if (coopsVigentes.length > 0) {
+      const coopIds = coopsVigentes.map((cc: any) => cc.id as string);
+
+      const { data: existingAssignments } = await supabase
+        .from("cooperacion_socios")
+        .select("concepto_id, contrato_id")
+        .in("concepto_id", coopIds)
+        .in("contrato_id", sinReciboIds);
+
+      const assignedSet = new Set(
+        (existingAssignments ?? []).map((r: any) => `${r.concepto_id}:${r.contrato_id}`)
+      );
+
+      const newRows: any[] = [];
+      for (const cc of coopsVigentes) {
+        const precio      = Number(cc.precio);
+        const duracion    = cc.duracion_meses ?? 1;
+        const cuota       = Math.round((precio / duracion) * 100) / 100;
+        const fechaInicio = cc.fecha_inicio_cobro ?? hoy;
+        const fechaFin    = new Date(fechaInicio);
+        fechaFin.setMonth(fechaFin.getMonth() + duracion);
+        const fechaFinStr = fechaFin.toISOString().slice(0, 10);
+
+        for (const cId of sinReciboIds) {
+          if (!assignedSet.has(`${cc.id}:${cId}`)) {
+            newRows.push({
+              concepto_id:   cc.id,
+              contrato_id:   cId,
+              monto_total:   precio,
+              cuota_mensual: cuota,
+              fecha_inicio:  fechaInicio,
+              fecha_fin:     fechaFinStr,
+              estado:        "pendiente",
+            });
+          }
+        }
+      }
+
+      if (newRows.length > 0) {
+        await supabase.from("cooperacion_socios").upsert(newRows, {
+          onConflict: "concepto_id,contrato_id",
+          ignoreDuplicates: true,
+        });
+
+        // Para cooperaciones ≥$1,000: crear recibo pendiente si no existe ya
+        const mayorRows = newRows.filter((r: any) => Number(r.monto_total) >= 1000);
+        if (mayorRows.length > 0) {
+          const mayorContratoIds = [...new Set(mayorRows.map((r: any) => r.contrato_id as string))];
+          const mayorCoopIds     = [...new Set(mayorRows.map((r: any) => r.concepto_id as string))];
+
+          const { data: recibosMayor } = await supabase
+            .from("recibos")
+            .select("id, contrato_id")
+            .in("contrato_id", mayorContratoIds)
+            .eq("tipo", "cooperacion");
+
+          const reciboContratoMap: Record<string, string> = {};
+          const reciboIds = (recibosMayor ?? []).map((r: any) => {
+            reciboContratoMap[r.id] = r.contrato_id;
+            return r.id as string;
+          });
+
+          const alreadyHasReciboSet = new Set<string>();
+          if (reciboIds.length > 0) {
+            const { data: detalles } = await supabase
+              .from("detalle_recibo")
+              .select("recibo_id, concepto_id")
+              .in("recibo_id", reciboIds)
+              .in("concepto_id", mayorCoopIds);
+
+            (detalles ?? []).forEach((d: any) => {
+              const cId = reciboContratoMap[d.recibo_id];
+              if (cId) alreadyHasReciboSet.add(`${d.concepto_id}:${cId}`);
+            });
+          }
+
+          for (const row of mayorRows) {
+            if (alreadyHasReciboSet.has(`${row.concepto_id}:${row.contrato_id}`)) continue;
+            const cc = coopsVigentes.find((c: any) => c.id === row.concepto_id);
+            if (!cc) continue;
+
+            const { data: recibo } = await supabase
+              .from("recibos")
+              .insert({
+                contrato_id: row.contrato_id,
+                periodo,
+                tipo:        "cooperacion",
+                total:       Number(cc.precio),
+                estado:      "pendiente",
+              })
+              .select("id")
+              .single();
+
+            if (recibo) {
+              await supabase.from("detalle_recibo").insert({
+                recibo_id:                recibo.id,
+                concepto_id:              cc.id,
+                concepto_clave:           cc.clave,
+                concepto_descripcion:     cc.descripcion,
+                tipo_concepto:            "cooperacion",
+                precio_unitario_aplicado: Number(cc.precio),
+                cantidad:                 1,
+                subtotal:                 Number(cc.precio),
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Mapa contrato → citizen_id
   const contratoCitizenMap: Record<string, string> = {};
   (contratos as ContratoRow[]).forEach((c) => {

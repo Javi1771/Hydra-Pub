@@ -183,17 +183,13 @@ export default function AlmacenPage() {
           {/* Entrada — icono sólo en móvil, texto en sm+ */}
           <Button variant="outline" onClick={() => setEntradaOpen(true)}
             className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Entrada">
-            <svg className="h-4 w-4 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 9V5.25A2.25 2.25 0 0110.5 3h6a2.25 2.25 0 012.25 2.25v13.5A2.25 2.25 0 0116.5 21h-6a2.25 2.25 0 01-2.25-2.25V15m-3 0l3 3m0 0l3-3m-3 3H2.25" />
-            </svg>
+            <span className="material-symbols-outlined text-[18px] sm:mr-1.5">move_to_inbox</span>
             <span className="hidden sm:inline">Entrada</span>
           </Button>
           {/* Salida — icono sólo en móvil, texto en sm+ */}
           <Button variant="outline" onClick={() => setSalidaOpen(true)}
             className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Salida">
-            <svg className="h-4 w-4 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
-            </svg>
+            <span className="material-symbols-outlined text-[18px] sm:mr-1.5">outbox</span>
             <span className="hidden sm:inline">Salida</span>
           </Button>
           <Button onClick={() => setNuevoOpen(true)}>

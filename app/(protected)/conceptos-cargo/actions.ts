@@ -185,7 +185,10 @@ async function asignarCooperacionAContratos(
     estado:        "pendiente",
   }));
 
-  const { error } = await supabase.from("cooperacion_socios").insert(rows);
+  const { error } = await supabase.from("cooperacion_socios").upsert(rows, {
+    onConflict: "concepto_id,contrato_id",
+    ignoreDuplicates: true,
+  });
   if (error) return error.message;
 
   // Para cooperaciones grandes (precio >= 1000): crear recibo pendiente por contrato

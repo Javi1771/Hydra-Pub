@@ -3,16 +3,22 @@
 import { useCallback, useState } from "react";
 import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
 import {
   obtenerCooperacionesMayores,
   obtenerSociosPorCooperacion,
+  obtenerReciboIdCooperacion,
   type CooperacionMayor,
   type CooperacionSocioDetalle,
 } from "./actions";
 import { formatMXN, formatFecha, COOPERACION_ESTADO_COLORS } from "@/types/finance";
 import type { EstadoCooperacion } from "@/types/finance";
 import RegistrarPagoModal from "./registrar-pago-modal";
+import { obtenerDatosTicket } from "@/app/(protected)/recibos/actions";
+import { generarTicketPago } from "@/lib/pdf/generar-ticket-pago";
+import { notify } from "@/lib/notify";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -22,6 +28,11 @@ const ESTADO_LABELS: Record<EstadoCooperacion, string> = {
   completado: "Completado",
   vencido:    "Vencido",
 };
+
+const MESES = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+];
 
 function Porcentaje({ value, total }: { value: string; total: string }) {
   const pct = total === "0" ? 0 : Math.min(100, (Number(value) / Number(total)) * 100);
@@ -49,10 +60,33 @@ function SociosPanel({
   concepto: CooperacionMayor;
   onPagar: (socio: CooperacionSocioDetalle) => void;
 }) {
+  const [printingId, setPrintingId] = useState<string | null>(null);
+
   const { data: socios, loading } = useData(
     () => obtenerSociosPorCooperacion(concepto.id),
     [] as CooperacionSocioDetalle[]
   );
+
+  async function handleReimprimir(socio: CooperacionSocioDetalle) {
+    setPrintingId(socio.id);
+    try {
+      const reciboId = await obtenerReciboIdCooperacion(socio.contrato_id, socio.concepto_id);
+      if (!reciboId) {
+        notify.error("No se encontró el comprobante de pago registrado.");
+        return;
+      }
+      const datos = await obtenerDatosTicket(reciboId);
+      if (!datos) {
+        notify.error("No se pudieron cargar los datos del ticket.");
+        return;
+      }
+      await generarTicketPago(datos);
+    } catch (err: any) {
+      notify.error(err?.message ?? "Error al generar el ticket.");
+    } finally {
+      setPrintingId(null);
+    }
+  }
 
   if (loading) {
     return (
@@ -93,6 +127,7 @@ function SociosPanel({
               (Number(socio.monto_total) - Number(socio.monto_pagado)) * 100
             ) / 100;
             const isPagado = socio.estado === "completado";
+            const isPrinting = printingId === socio.id;
 
             return (
               <tr key={socio.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
@@ -123,7 +158,22 @@ function SociosPanel({
                   {formatFecha(socio.fecha_fin)}
                 </td>
                 <td className="py-2.5">
-                  {!isPagado && (
+                  {isPagado ? (
+                    <Button
+                      variant="outline"
+                      className="h-8 px-3 text-xs gap-1"
+                      onClick={() => handleReimprimir(socio)}
+                      disabled={isPrinting}
+                      title="Reimprimir ticket de pago"
+                    >
+                      {isPrinting ? (
+                        <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                      ) : (
+                        <span className="material-symbols-outlined text-[14px]">print</span>
+                      )}
+                      Ticket
+                    </Button>
+                  ) : (
                     <Button
                       variant="outline"
                       className="h-8 px-3 text-xs"
@@ -150,6 +200,11 @@ export default function CooperacionesMayoresPage() {
   const [pagoSocio, setPagoSocio] = useState<CooperacionSocioDetalle | null>(null);
   const [pagoConceptoDesc, setPagoConceptoDesc] = useState("");
 
+  // ── Filtros ──────────────────────────────────────────────────────────────
+  const [busqueda, setBusqueda] = useState("");
+  const [anioFiltro, setAnioFiltro] = useState("");
+  const [mesFiltro, setMesFiltro] = useState("");
+
   const { data: cooperaciones, loading, reload } = useData(
     obtenerCooperacionesMayores,
     [] as CooperacionMayor[]
@@ -164,6 +219,37 @@ export default function CooperacionesMayoresPage() {
     reload();
     setPagoSocio(null);
   }, [reload]);
+
+  // ── Filtrado ─────────────────────────────────────────────────────────────
+  const cooperacionesFiltradas = cooperaciones.filter((coop) => {
+    const q = busqueda.trim().toLowerCase();
+    const matchQ =
+      !q ||
+      coop.descripcion.toLowerCase().includes(q) ||
+      coop.clave.toLowerCase().includes(q);
+
+    let matchFecha = true;
+    if ((anioFiltro || mesFiltro) && coop.fecha_inicio_cobro) {
+      const d = new Date(coop.fecha_inicio_cobro + "T00:00:00");
+      if (anioFiltro) matchFecha = matchFecha && String(d.getFullYear()) === anioFiltro;
+      if (mesFiltro)  matchFecha = matchFecha && String(d.getMonth() + 1) === mesFiltro;
+    } else if ((anioFiltro || mesFiltro) && !coop.fecha_inicio_cobro) {
+      matchFecha = false;
+    }
+
+    return matchQ && matchFecha;
+  });
+
+  // Años disponibles para el filtro (basados en los datos)
+  const aniosDisponibles = Array.from(
+    new Set(
+      cooperaciones
+        .filter((c) => c.fecha_inicio_cobro)
+        .map((c) => String(new Date(c.fecha_inicio_cobro! + "T00:00:00").getFullYear()))
+    )
+  ).sort((a, b) => Number(b) - Number(a));
+
+  const hayFiltrosActivos = busqueda.trim() || anioFiltro || mesFiltro;
 
   return (
     <>
@@ -192,6 +278,60 @@ export default function CooperacionesMayoresPage() {
           incluyen automáticamente en los recibos de agua mensuales.
         </Alert>
 
+        {/* ── Filtros ─────────────────────────────────────────────────────── */}
+        <div className="glass-panel rounded-2xl px-4 py-3">
+          <div className="flex flex-wrap gap-3 items-center">
+            {/* Búsqueda por nombre */}
+            <div className="relative flex-1 min-w-[180px]">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-[16px] text-slate-400">
+                search
+              </span>
+              <Input
+                placeholder="Buscar cooperación..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                className="pl-9 h-9 text-sm"
+              />
+            </div>
+
+            {/* Filtro por año */}
+            <Select
+              value={anioFiltro}
+              onChange={(e) => setAnioFiltro(e.target.value)}
+              className="h-9 text-sm w-auto min-w-[110px]"
+            >
+              <option value="">Todos los años</option>
+              {aniosDisponibles.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </Select>
+
+            {/* Filtro por mes */}
+            <Select
+              value={mesFiltro}
+              onChange={(e) => setMesFiltro(e.target.value)}
+              className="h-9 text-sm w-auto min-w-[140px]"
+            >
+              <option value="">Todos los meses</option>
+              {MESES.map((m, i) => (
+                <option key={i + 1} value={String(i + 1)}>{m}</option>
+              ))}
+            </Select>
+
+            {/* Limpiar filtros */}
+            {hayFiltrosActivos && (
+              <Button
+                variant="outline"
+                className="h-9 px-3 text-xs gap-1.5"
+                onClick={() => { setBusqueda(""); setAnioFiltro(""); setMesFiltro(""); }}
+              >
+                <span className="material-symbols-outlined text-[14px]">close</span>
+                Limpiar
+              </Button>
+            )}
+          </div>
+        </div>
+
         {/* Lista de cooperaciones */}
         {loading ? (
           <div className="text-center py-12 text-slate-400">
@@ -206,9 +346,25 @@ export default function CooperacionesMayoresPage() {
               Crea conceptos de tipo &quot;Cooperación&quot; con precio ≥ $1,000 en el módulo de Conceptos de Cargo.
             </p>
           </div>
+        ) : cooperacionesFiltradas.length === 0 ? (
+          <div className="glass-panel rounded-2xl text-center py-12 text-slate-400">
+            <span className="material-symbols-outlined text-4xl">search_off</span>
+            <p className="mt-2 text-sm">Sin resultados para los filtros aplicados.</p>
+            <button
+              className="mt-2 text-xs text-[var(--color-neon-cyan)] hover:underline"
+              onClick={() => { setBusqueda(""); setAnioFiltro(""); setMesFiltro(""); }}
+            >
+              Limpiar filtros
+            </button>
+          </div>
         ) : (
           <div className="space-y-4">
-            {cooperaciones.map((coop) => (
+            {hayFiltrosActivos && (
+              <p className="text-xs text-slate-400 pl-1">
+                {cooperacionesFiltradas.length} de {cooperaciones.length} cooperación{cooperaciones.length !== 1 ? "es" : ""}
+              </p>
+            )}
+            {cooperacionesFiltradas.map((coop) => (
               <div
                 key={coop.id}
                 className="glass-panel rounded-2xl overflow-hidden"
@@ -232,6 +388,12 @@ export default function CooperacionesMayoresPage() {
                         {formatMXN(coop.precio)}/cuota
                         {coop.duracion_meses ? ` · ${coop.duracion_meses} meses` : ""}
                       </span>
+                      {coop.fecha_inicio_cobro && (
+                        <span className="text-slate-400 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[12px]">calendar_month</span>
+                          {formatFecha(coop.fecha_inicio_cobro)}
+                        </span>
+                      )}
                       <span className="text-slate-400">
                         {coop.total_socios} socios · {coop.socios_completados} completados
                       </span>
