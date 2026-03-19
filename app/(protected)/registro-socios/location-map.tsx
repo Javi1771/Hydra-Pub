@@ -82,6 +82,23 @@ function makeMarkerIcon(dark: boolean): google.maps.Icon {
   };
 }
 
+// ── Fix de color de texto en el tooltip nativo ───────────────────────────────
+// El InfoWindow de Google vive en el DOM principal, por lo que hereda
+// color:white del modo oscuro. Solo forzamos el color del texto — sin
+// cambiar ningún aspecto visual del diseño original de Google.
+
+function injectTooltipTextFix() {
+  if (document.getElementById("gm-iw-text-fix")) return;
+  const el = document.createElement("style");
+  el.id = "gm-iw-text-fix";
+  el.textContent = `
+    .gm-style-iw-c *:not(button):not(button *) {
+      color: #1e293b !important;
+    }
+  `;
+  document.head.appendChild(el);
+}
+
 // ── Hook detección de tema (sin setState dentro de effect) ───────────────────
 
 function useDarkMode() {
@@ -116,6 +133,8 @@ export default function LocationMap({
   const dark = useDarkMode();
   const { isLoaded } = useJsApiLoader({
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "",
+    language: "es",
+    region: "MX",
   });
 
   const [markerPos, setMarkerPos] = useState<google.maps.LatLngLiteral | null>(null);
@@ -124,6 +143,7 @@ export default function LocationMap({
 
   const onLoad = useCallback((map: google.maps.Map) => {
     mapRef.current = map;
+    injectTooltipTextFix();
   }, []);
 
   // Actualizar estilos del mapa al cambiar tema
