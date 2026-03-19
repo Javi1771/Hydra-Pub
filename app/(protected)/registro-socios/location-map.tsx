@@ -237,6 +237,88 @@ function makeMarkerIcon(dark: boolean): google.maps.Icon {
   };
 }
 
+// ── InfoWindow ───────────────────────────────────────────────────────────────
+
+function makeInfoWindowContent(dark: boolean, lat: number, lng: number) {
+  const bg     = dark ? "#1e293b" : "#ffffff";
+  const text   = dark ? "#e2e8f0" : "#1e293b";
+  const sub    = dark ? "#94a3b8" : "#64748b";
+  const accent = dark ? "#38bdf8" : "#1337ec";
+  const border = dark ? "#334155" : "#e2e8f0";
+
+  return `
+    <div style="
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+      background:${bg};
+      border:1px solid ${border};
+      border-radius:10px;
+      padding:10px 14px;
+      min-width:180px;
+    ">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 32 32">
+          <path d="M16 2 C13 7 3 18 3 25 a13 13 0 0 0 26 0 C29 18 19 7 16 2Z" fill="${accent}"/>
+        </svg>
+        <span style="font-size:12px;font-weight:600;color:${accent};letter-spacing:.03em;">
+          Ubicación seleccionada
+        </span>
+      </div>
+      <div style="font-size:11px;color:${sub};font-family:monospace;line-height:1.7;">
+        <div>Lat:&nbsp;<span style="color:${text}">${lat.toFixed(6)}</span></div>
+        <div>Lng:&nbsp;<span style="color:${text}">${lng.toFixed(6)}</span></div>
+      </div>
+    </div>`;
+}
+
+/** Inyecta/actualiza estilos del bubble nativo de Google Maps en el <head>. */
+function injectInfoWindowTheme(dark: boolean) {
+  let el = document.getElementById("gm-iw-theme") as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "gm-iw-theme";
+    document.head.appendChild(el);
+  }
+  const bg     = dark ? "#1e293b" : "#ffffff";
+  const border = dark ? "#334155" : "#e2e8f0";
+  const shadow = dark
+    ? "0 6px 28px rgba(0,0,0,.65)"
+    : "0 4px 18px rgba(0,0,0,.13)";
+  const iconColor = dark ? "#94a3b8" : "#64748b";
+
+  el.textContent = `
+    /* Bubble principal */
+    .gm-style-iw-c {
+      background:${bg} !important;
+      border:1px solid ${border} !important;
+      box-shadow:${shadow} !important;
+      border-radius:12px !important;
+      padding:0 !important;
+    }
+    /* Scroll container */
+    .gm-style-iw-d { overflow:hidden !important; }
+    /* Cola (tail) */
+    .gm-style-iw-t::after {
+      background:${bg} !important;
+      box-shadow:2px 4px 6px rgba(0,0,0,.25) !important;
+    }
+    /* Barra superior con el botón de cerrar */
+    .gm-style-iw-chr {
+      background:transparent !important;
+      padding:4px 4px 0 0 !important;
+      position:absolute !important;
+      top:0 !important;
+      right:0 !important;
+    }
+    /* Ícono × del botón cerrar */
+    .gm-style-iw-chr button span {
+      background-color:${iconColor} !important;
+      width:12px !important;
+      height:12px !important;
+      margin:6px !important;
+    }
+  `;
+}
+
 // ── Hook detección de tema ───────────────────────────────────────────────────
 
 function useDarkMode() {
@@ -270,8 +352,9 @@ export default function LocationMap({
   });
 
   const [markerPos, setMarkerPos] = useState<google.maps.LatLngLiteral | null>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const markerRef = useRef<google.maps.Marker | null>(null);
+  const mapRef       = useRef<google.maps.Map | null>(null);
+  const markerRef    = useRef<google.maps.Marker | null>(null);
+  const infoWinRef   = useRef<google.maps.InfoWindow | null>(null);
 
   const onLoad = useCallback((map: google.maps.Map) => {
     mapRef.current = map;
@@ -284,12 +367,17 @@ export default function LocationMap({
     }
   }, [dark]);
 
-  // Actualizar ícono del marcador al cambiar tema
+  // Actualizar ícono del marcador y estilos del InfoWindow al cambiar tema
   useEffect(() => {
-    if (markerRef.current && isLoaded) {
-      markerRef.current.setIcon(makeMarkerIcon(dark));
+    if (!isLoaded) return;
+    if (markerRef.current) markerRef.current.setIcon(makeMarkerIcon(dark));
+    injectInfoWindowTheme(dark);
+    if (infoWinRef.current && markerPos) {
+      infoWinRef.current.setContent(
+        makeInfoWindowContent(dark, markerPos.lat, markerPos.lng)
+      );
     }
-  }, [dark, isLoaded]);
+  }, [dark, isLoaded, markerPos]);
 
   const handleClick = useCallback(
     (e: google.maps.MapMouseEvent) => {
@@ -315,10 +403,21 @@ export default function LocationMap({
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
     if (!markerPos) {
+      infoWinRef.current?.close();
       markerRef.current?.setMap(null);
       markerRef.current = null;
       return;
     }
+
+    injectInfoWindowTheme(dark);
+
+    if (!infoWinRef.current) {
+      infoWinRef.current = new window.google.maps.InfoWindow({
+        pixelOffset: new window.google.maps.Size(0, -4),
+        disableAutoPan: false,
+      });
+    }
+
     if (!markerRef.current) {
       markerRef.current = new window.google.maps.Marker({
         position: markerPos,
@@ -326,10 +425,25 @@ export default function LocationMap({
         icon: makeMarkerIcon(dark),
         animation: window.google.maps.Animation.DROP,
       });
+      markerRef.current.addListener("click", () => {
+        if (!markerRef.current || !mapRef.current || !infoWinRef.current) return;
+        const pos = markerRef.current.getPosition();
+        if (!pos) return;
+        infoWinRef.current.setContent(
+          makeInfoWindowContent(dark, pos.lat(), pos.lng())
+        );
+        infoWinRef.current.open(mapRef.current, markerRef.current);
+      });
     } else {
       markerRef.current.setPosition(markerPos);
       markerRef.current.setIcon(makeMarkerIcon(dark));
     }
+
+    // Abrir automáticamente al colocar el marcador
+    infoWinRef.current.setContent(
+      makeInfoWindowContent(dark, markerPos.lat, markerPos.lng)
+    );
+    infoWinRef.current.open(mapRef.current, markerRef.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markerPos, isLoaded]);
 
@@ -366,6 +480,7 @@ export default function LocationMap({
           streetViewControl: false,
           mapTypeControl: false,
           fullscreenControl: false,
+          clickableIcons: false,
           zoomControlOptions: {
             position: window.google.maps.ControlPosition.RIGHT_CENTER,
           },
