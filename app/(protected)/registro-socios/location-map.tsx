@@ -239,23 +239,46 @@ function makeMarkerIcon(dark: boolean): google.maps.Icon {
 
 // ── InfoWindow ───────────────────────────────────────────────────────────────
 
-function makeInfoWindowContent(dark: boolean, lat: number, lng: number) {
+interface InfoWindowData {
+  lat: number;
+  lng: number;
+  address?: string;
+  locality?: string;
+}
+
+function makeInfoWindowContent(dark: boolean, data: InfoWindowData) {
   const bg     = dark ? "#1e293b" : "#ffffff";
   const text   = dark ? "#e2e8f0" : "#1e293b";
   const sub    = dark ? "#94a3b8" : "#64748b";
   const accent = dark ? "#38bdf8" : "#1337ec";
-  const border = dark ? "#334155" : "#e2e8f0";
+  const divider= dark ? "#334155" : "#f1f5f9";
+
+  const addressBlock = data.address ? `
+    <div style="
+      border-top:1px solid ${divider};
+      margin-top:8px;
+      padding-top:8px;
+    ">
+      ${data.locality ? `
+        <div style="font-size:10px;font-weight:600;color:${accent};letter-spacing:.06em;text-transform:uppercase;margin-bottom:3px;">
+          ${data.locality}
+        </div>` : ""}
+      <div style="font-size:11px;color:${sub};line-height:1.5;">
+        ${data.address}
+      </div>
+    </div>` : "";
 
   return `
     <div style="
       font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
       background:${bg};
-      border:1px solid ${border};
       border-radius:10px;
-      padding:10px 14px;
-      min-width:180px;
+      padding:10px 14px 10px 14px;
+      padding-top:6px;
+      min-width:200px;
+      max-width:260px;
     ">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 32 32">
           <path d="M16 2 C13 7 3 18 3 25 a13 13 0 0 0 26 0 C29 18 19 7 16 2Z" fill="${accent}"/>
         </svg>
@@ -263,11 +286,30 @@ function makeInfoWindowContent(dark: boolean, lat: number, lng: number) {
           Ubicación seleccionada
         </span>
       </div>
-      <div style="font-size:11px;color:${sub};font-family:monospace;line-height:1.7;">
-        <div>Lat:&nbsp;<span style="color:${text}">${lat.toFixed(6)}</span></div>
-        <div>Lng:&nbsp;<span style="color:${text}">${lng.toFixed(6)}</span></div>
+      <div style="font-size:11px;color:${sub};font-family:monospace;line-height:1.8;background:${divider};border-radius:6px;padding:5px 8px;">
+        <div>Lat:&nbsp;<span style="color:${text};font-weight:500;">${data.lat.toFixed(6)}</span></div>
+        <div>Lng:&nbsp;<span style="color:${text};font-weight:500;">${data.lng.toFixed(6)}</span></div>
       </div>
+      ${addressBlock}
     </div>`;
+}
+
+async function reverseGeocode(lat: number, lng: number): Promise<{ address: string; locality: string } | null> {
+  return new Promise((resolve) => {
+    const geocoder = new window.google.maps.Geocoder();
+    geocoder.geocode({ location: { lat, lng } }, (results, status) => {
+      if (status !== "OK" || !results || results.length === 0) {
+        resolve(null);
+        return;
+      }
+      const best = results[0];
+      const address = best.formatted_address ?? "";
+      const localityComp = best.address_components?.find((c) =>
+        c.types.includes("locality") || c.types.includes("sublocality")
+      );
+      resolve({ address, locality: localityComp?.long_name ?? "" });
+    });
+  });
 }
 
 /** Inyecta/actualiza estilos del bubble nativo de Google Maps en el <head>. */
@@ -278,15 +320,12 @@ function injectInfoWindowTheme(dark: boolean) {
     el.id = "gm-iw-theme";
     document.head.appendChild(el);
   }
-  const bg     = dark ? "#1e293b" : "#ffffff";
-  const border = dark ? "#334155" : "#e2e8f0";
-  const shadow = dark
-    ? "0 6px 28px rgba(0,0,0,.65)"
-    : "0 4px 18px rgba(0,0,0,.13)";
+  const bg        = dark ? "#1e293b" : "#ffffff";
+  const border    = dark ? "#334155" : "#e2e8f0";
+  const shadow    = dark ? "0 6px 28px rgba(0,0,0,.65)" : "0 4px 18px rgba(0,0,0,.13)";
   const iconColor = dark ? "#94a3b8" : "#64748b";
 
   el.textContent = `
-    /* Bubble principal */
     .gm-style-iw-c {
       background:${bg} !important;
       border:1px solid ${border} !important;
@@ -294,22 +333,18 @@ function injectInfoWindowTheme(dark: boolean) {
       border-radius:12px !important;
       padding:0 !important;
     }
-    /* Scroll container */
-    .gm-style-iw-d { overflow:hidden !important; }
-    /* Cola (tail) */
+    /* Da espacio al botón ✕ (flota encima con ~30px de alto) */
+    .gm-style-iw-d {
+      overflow:hidden !important;
+      padding-top:8px !important;
+    }
     .gm-style-iw-t::after {
       background:${bg} !important;
       box-shadow:2px 4px 6px rgba(0,0,0,.25) !important;
     }
-    /* Barra superior con el botón de cerrar */
     .gm-style-iw-chr {
       background:transparent !important;
-      padding:4px 4px 0 0 !important;
-      position:absolute !important;
-      top:0 !important;
-      right:0 !important;
     }
-    /* Ícono × del botón cerrar */
     .gm-style-iw-chr button span {
       background-color:${iconColor} !important;
       width:12px !important;
@@ -355,6 +390,7 @@ export default function LocationMap({
   const mapRef       = useRef<google.maps.Map | null>(null);
   const markerRef    = useRef<google.maps.Marker | null>(null);
   const infoWinRef   = useRef<google.maps.InfoWindow | null>(null);
+  const geocodeCache = useRef<{ address: string; locality: string } | null>(null);
 
   const onLoad = useCallback((map: google.maps.Map) => {
     mapRef.current = map;
@@ -367,14 +403,19 @@ export default function LocationMap({
     }
   }, [dark]);
 
-  // Actualizar ícono del marcador y estilos del InfoWindow al cambiar tema
+  // Actualizar ícono y estilos del InfoWindow al cambiar tema
   useEffect(() => {
     if (!isLoaded) return;
     if (markerRef.current) markerRef.current.setIcon(makeMarkerIcon(dark));
     injectInfoWindowTheme(dark);
     if (infoWinRef.current && markerPos) {
       infoWinRef.current.setContent(
-        makeInfoWindowContent(dark, markerPos.lat, markerPos.lng)
+        makeInfoWindowContent(dark, {
+          lat: markerPos.lat,
+          lng: markerPos.lng,
+          address:  geocodeCache.current?.address,
+          locality: geocodeCache.current?.locality,
+        })
       );
     }
   }, [dark, isLoaded, markerPos]);
@@ -399,13 +440,14 @@ export default function LocationMap({
     }
   }, [externalPosition]);
 
-  // Sincronizar marcador nativo con markerPos y tema
+  // Sincronizar marcador nativo con markerPos y ejecutar reverse geocoding
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
     if (!markerPos) {
       infoWinRef.current?.close();
       markerRef.current?.setMap(null);
       markerRef.current = null;
+      geocodeCache.current = null;
       return;
     }
 
@@ -429,9 +471,6 @@ export default function LocationMap({
         if (!markerRef.current || !mapRef.current || !infoWinRef.current) return;
         const pos = markerRef.current.getPosition();
         if (!pos) return;
-        infoWinRef.current.setContent(
-          makeInfoWindowContent(dark, pos.lat(), pos.lng())
-        );
         infoWinRef.current.open(mapRef.current, markerRef.current);
       });
     } else {
@@ -439,11 +478,24 @@ export default function LocationMap({
       markerRef.current.setIcon(makeMarkerIcon(dark));
     }
 
-    // Abrir automáticamente al colocar el marcador
-    infoWinRef.current.setContent(
-      makeInfoWindowContent(dark, markerPos.lat, markerPos.lng)
-    );
-    infoWinRef.current.open(mapRef.current, markerRef.current);
+    // Mostrar inmediatamente con coordenadas; luego actualizar con dirección
+    geocodeCache.current = null;
+    const iw = infoWinRef.current;
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    const { lat, lng } = markerPos;
+
+    iw.setContent(makeInfoWindowContent(dark, { lat, lng }));
+    iw.open(map, marker);
+
+    reverseGeocode(lat, lng).then((geo) => {
+      geocodeCache.current = geo;
+      iw.setContent(makeInfoWindowContent(dark, {
+        lat, lng,
+        address:  geo?.address,
+        locality: geo?.locality,
+      }));
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markerPos, isLoaded]);
 
