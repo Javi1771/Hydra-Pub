@@ -146,16 +146,16 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
                   transition-shadow duration-300 group-hover:shadow-md group-hover:shadow-sky-400/20"
                 style={{ background: 'linear-gradient(135deg,rgba(56,189,248,.60) 0%,rgba(12,109,140,.80) 50%,rgba(10,79,111,.90) 100%)' }}
               >
-                {/* Modo claro: teal translúcido suave · Modo oscuro: navy profundo */}
-                <div className="rounded-[14px] px-3 py-2 backdrop-blur-xl
-                  bg-[#0C6D8C]/40 dark:bg-[#071528]/85">
+                {/* Claro: vidrio blanco + multiply (fondo del logo desaparece) · Oscuro: navy + screen */}
+                <div className="rounded-[14px] px-3 py-2 backdrop-blur-md
+                  bg-white/80 dark:bg-[#071528]/85">
                   <Image
                     src="/logos/logo_hydra_modo_oscuro.png"
                     alt="Hydra"
                     width={220}
                     height={93}
                     priority
-                    className="h-auto w-full mix-blend-screen"
+                    className="h-auto w-full mix-blend-multiply dark:mix-blend-screen"
                   />
                 </div>
               </div>
