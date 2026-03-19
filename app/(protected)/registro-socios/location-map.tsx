@@ -82,59 +82,92 @@ function makeMarkerIcon(dark: boolean): google.maps.Icon {
   };
 }
 
-// ── Fijar colores del InfoWindow nativo de Google Maps ───────────────────────
-//
-// El InfoWindow vive en el DOM principal (no en iframe), por lo que hereda
-// estilos globales. En modo oscuro, Tailwind/CSS global puede poner color:white
-// en elementos hijos, haciendo el texto invisible sobre el fondo blanco del bubble.
-// Esta función inyecta un <style> que fuerza colores correctos siempre.
+// ── Estilos del InfoWindow nativo — tematizados ──────────────────────────────
 
-function injectInfoWindowFix() {
-  if (document.getElementById("gm-iw-fix")) return;
-  const el = document.createElement("style");
-  el.id = "gm-iw-fix";
+function applyInfoWindowTheme(dark: boolean) {
+  let el = document.getElementById("gm-iw-theme") as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "gm-iw-theme";
+    document.head.appendChild(el);
+  }
+
+  const bg      = dark ? "#1e293b"                      : "#ffffff";
+  const border  = dark ? "#334155"                      : "#e2e8f0";
+  const shadow  = dark ? "0 8px 32px rgba(0,0,0,.55)"  : "0 4px 20px rgba(0,0,0,.12)";
+  const text    = dark ? "#e2e8f0"                      : "#1e293b";
+  const subtext = dark ? "#94a3b8"                      : "#64748b";
+  const link    = dark ? "#38bdf8"                      : "#1337ec";
+  const closeIc = dark ? "#94a3b8"                      : "#64748b";
+
   el.textContent = `
-    /* El InfoWindow nativo siempre tiene fondo blanco — forzar texto oscuro */
-    .gm-style-iw-c,
-    .gm-style-iw-c *:not(button):not(button *) {
-      color: #1e293b !important;
-    }
-    /* Subtítulos y dirección */
-    .gm-style-iw-c .gm-title,
-    .gm-style-iw-c [jsan] {
-      color: #1e293b !important;
-    }
-    /* Enlace "Cómo llegar" y otros links */
-    .gm-style-iw-c a {
-      color: #1337ec !important;
-    }
-    /* Botón ✕ de cerrar */
-    .gm-style-iw-chr button span {
-      background-color: #64748b !important;
-    }
-    /* Sombra del bubble */
+    /* ── Bubble ── */
     .gm-style-iw-c {
-      box-shadow: 0 4px 18px rgba(0,0,0,.15) !important;
-      border-radius: 12px !important;
+      background: ${bg} !important;
+      border: 1px solid ${border} !important;
+      box-shadow: ${shadow} !important;
+      border-radius: 14px !important;
+      padding: 0 !important;
     }
+    /* ── Cola (tail) ── */
     .gm-style-iw-t::after {
-      box-shadow: 2px 4px 6px rgba(0,0,0,.15) !important;
+      background: ${bg} !important;
+      box-shadow: 2px 4px 8px rgba(0,0,0,.2) !important;
+    }
+    /* ── Área de contenido ── */
+    .gm-style-iw-d {
+      overflow: hidden !important;
+    }
+    /* ── Todo el texto dentro del bubble ── */
+    .gm-style-iw-c *:not(button):not(button *) {
+      color: ${text} !important;
+    }
+    /* ── Nombre del lugar (título principal) ── */
+    .gm-style-iw-c h3,
+    .gm-style-iw-c .gm-title {
+      color: ${text} !important;
+      font-weight: 600 !important;
+      font-size: 14px !important;
+    }
+    /* ── Dirección y subtextos ── */
+    .gm-style-iw-c address,
+    .gm-style-iw-c span,
+    .gm-style-iw-c p {
+      color: ${subtext} !important;
+      font-size: 12px !important;
+    }
+    /* ── Links (cómo llegar, ver en maps, etc.) ── */
+    .gm-style-iw-c a,
+    .gm-style-iw-c a span {
+      color: ${link} !important;
+    }
+    /* ── Botón ✕ cerrar ── */
+    .gm-style-iw-chr {
+      background: transparent !important;
+    }
+    .gm-style-iw-chr button span {
+      background-color: ${closeIc} !important;
+      width: 12px !important;
+      height: 12px !important;
     }
   `;
-  document.head.appendChild(el);
 }
 
-// ── Hook detección de tema ───────────────────────────────────────────────────
+// ── Hook detección de tema (sin setState dentro de effect) ───────────────────
 
 function useDarkMode() {
-  const [dark, setDark] = useState(false);
+  // Inicializar leyendo el DOM directamente — evita setState síncrono en effect
+  const [dark, setDark] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains("dark")
+  );
   useEffect(() => {
-    const root = document.documentElement;
-    setDark(root.classList.contains("dark"));
     const observer = new MutationObserver(() =>
-      setDark(root.classList.contains("dark"))
+      setDark(document.documentElement.classList.contains("dark"))
     );
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     return () => observer.disconnect();
   }, []);
   return dark;
@@ -162,11 +195,11 @@ export default function LocationMap({
 
   const onLoad = useCallback((map: google.maps.Map) => {
     mapRef.current = map;
-    injectInfoWindowFix();
   }, []);
 
-  // Actualizar estilo del mapa al cambiar tema
+  // Aplicar/actualizar tema del InfoWindow y mapa al cambiar dark
   useEffect(() => {
+    applyInfoWindowTheme(dark);
     if (mapRef.current) {
       mapRef.current.setOptions({ styles: dark ? DARK_STYLES : LIGHT_STYLES });
     }
@@ -199,7 +232,7 @@ export default function LocationMap({
     }
   }, [externalPosition]);
 
-  // Sincronizar marcador nativo con markerPos y tema
+  // Sincronizar marcador nativo con markerPos
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
     if (!markerPos) {
@@ -223,10 +256,9 @@ export default function LocationMap({
 
   if (!isLoaded) {
     return (
-      <div
-        className="flex h-[300px] w-full flex-col items-center justify-center gap-2 rounded-xl
-          border border-slate-200 dark:border-slate-700
-          bg-slate-100 dark:bg-slate-800/60"
+      <div className="flex h-[300px] w-full flex-col items-center justify-center gap-2 rounded-xl
+        border border-slate-200 dark:border-slate-700
+        bg-slate-100 dark:bg-slate-800/60"
       >
         <span className="material-symbols-outlined animate-pulse text-[32px] text-slate-400 dark:text-slate-500">
           location_on
@@ -237,11 +269,10 @@ export default function LocationMap({
   }
 
   return (
-    <div
-      className="overflow-hidden rounded-xl
-        border border-slate-200 dark:border-slate-700
-        shadow-sm dark:shadow-black/30
-        ring-1 ring-slate-200/50 dark:ring-slate-700/50"
+    <div className="overflow-hidden rounded-xl
+      border border-slate-200 dark:border-slate-700
+      shadow-sm dark:shadow-black/30
+      ring-1 ring-slate-200/50 dark:ring-slate-700/50"
     >
       <GoogleMap
         mapContainerStyle={containerStyle}
