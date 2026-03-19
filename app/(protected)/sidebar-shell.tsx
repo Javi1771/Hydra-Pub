@@ -149,7 +149,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
                 shadow-lg shadow-black/30
                 ring-1 ring-black/5">
                 <Image
-                  src="/logos/logo_hydra_modo_claro.png"
+                  src="/logos/logo_hydra_modo_oscuro.png"
                   alt="Hydra"
                   width={220}
                   height={93}

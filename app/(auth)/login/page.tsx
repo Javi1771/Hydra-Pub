@@ -233,7 +233,7 @@ export default function LoginPage() {
           shadow-[0_8px_48px_rgba(0,0,0,0.45),0_2px_12px_rgba(0,0,0,0.30)]
           ring-1 ring-white/20">
           <Image
-            src="/logos/logo_hydra_modo_claro.png"
+            src="/logos/logo_hydra_modo_oscuro.png"
             alt="Hydra by TRINIUM"
             width={520}
             height={220}
@@ -290,7 +290,7 @@ export default function LoginPage() {
               <div className="bg-white rounded-2xl px-5 py-3
                 shadow-[0_4px_24px_rgba(0,0,0,0.40)]
                 ring-1 ring-white/20">
-                <Image src="/logos/logo_hydra_modo_claro.png" alt="Hydra" width={240} height={101}
+                <Image src="/logos/logo_hydra_modo_oscuro.png" alt="Hydra" width={240} height={101}
                   className="w-[180px] sm:w-[215px] h-auto mix-blend-multiply"
                 />
               </div>
