@@ -46,7 +46,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
       {/* ── Backdrop móvil ── */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-sm lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -58,7 +58,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         aria-label="Abrir menú"
         className={`
           fixed top-0 left-0 z-50 h-[68px] w-12 flex items-center justify-center
-          md:hidden transition-opacity duration-200
+          lg:hidden transition-opacity duration-200
           ${mobileOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}
         `}
       >
@@ -71,11 +71,11 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
       <aside
         className={`
           fixed inset-y-0 left-0 z-40
-          md:relative md:z-20 md:h-screen
+          lg:relative lg:z-20 lg:h-screen
           flex flex-col glass-sidebar shrink-0
-          transition-transform md:transition-[width] duration-300 ease-in-out
-          ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-          ${collapsed ? 'md:w-[68px] w-72' : 'w-72'}
+          transition-transform lg:transition-[width] duration-300 ease-in-out
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          ${collapsed ? 'lg:w-[68px] w-72' : 'w-72'}
         `}
       >
         {/* ── Barra de acento superior ── */}
@@ -90,7 +90,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
           className="absolute top-3 right-3 z-30 p-1.5 rounded-lg
             text-slate-400 hover:text-slate-600 dark:hover:text-slate-200
             hover:bg-slate-100 dark:hover:bg-white/10
-            transition-colors md:hidden"
+            transition-colors lg:hidden"
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -99,7 +99,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         <button
           onClick={() => setCollapsed((c) => !c)}
           title={collapsed ? 'Expandir sidebar' : 'Contraer sidebar'}
-          className="hidden md:flex absolute -right-3 top-[72px] z-30 w-6 h-6 rounded-full
+          className="hidden lg:flex absolute -right-3 top-[72px] z-30 w-6 h-6 rounded-full
             bg-white dark:bg-slate-800
             border border-slate-200 dark:border-slate-700
             items-center justify-center shadow-md
@@ -114,10 +114,10 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         </button>
 
         {/* ── Logo + Identidad ── */}
-        <div className={`shrink-0 flex flex-col items-center pt-7 pb-4 transition-all duration-300 ${collapsed ? 'md:px-2 px-6' : 'px-6'}`}>
+        <div className={`shrink-0 flex flex-col items-center pt-7 pb-4 transition-all duration-300 ${collapsed ? 'lg:px-2 px-6' : 'px-6'}`}>
 
           {/* Icono mini — solo desktop, entra/sale con fade+scale */}
-          <div className={`hidden md:flex justify-center w-full
+          <div className={`hidden lg:flex justify-center w-full
             overflow-hidden transition-all duration-300 ease-in-out
             ${collapsed ? 'max-h-[52px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}
           >
@@ -139,7 +139,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
           {/* Badge logo + nombre — siempre en móvil, animado en desktop */}
           <div className={`flex flex-col items-center gap-2 w-full
             overflow-hidden transition-all duration-300 ease-in-out
-            ${collapsed ? 'md:max-h-0 md:opacity-0 md:pointer-events-none' : 'max-h-[220px] opacity-100'}`}
+            ${collapsed ? 'lg:max-h-0 lg:opacity-0 lg:pointer-events-none' : 'max-h-[220px] opacity-100'}`}
           >
             <Link href="/dashboard" className="block group w-full">
               <div
@@ -178,11 +178,11 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
         </div>
 
         {/* ── Divisor ── */}
-        <div className={`shrink-0 ${collapsed ? 'md:mx-3 px-5' : 'px-5'} pb-2`}>
+        <div className={`shrink-0 ${collapsed ? 'lg:mx-3 px-5' : 'px-5'} pb-2`}>
           {collapsed ? (
             <>
-              <div className="hidden md:block h-px bg-slate-200 dark:bg-white/[0.06] mb-2" />
-              <div className="md:hidden flex items-center gap-2">
+              <div className="hidden lg:block h-px bg-slate-200 dark:bg-white/[0.06] mb-2" />
+              <div className="lg:hidden flex items-center gap-2">
                 <div className="flex-1 h-px bg-slate-200 dark:bg-white/[0.06]" />
                 <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-600 tracking-[0.12em] uppercase">Menú</span>
                 <div className="flex-1 h-px bg-slate-200 dark:bg-white/[0.06]" />
@@ -201,17 +201,17 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
 
         {/* ── Navigation ── */}
         <div
-          className={`flex-1 overflow-y-auto pb-4 transition-all duration-300 ${collapsed ? 'md:px-2 px-4' : 'px-4'}`}
+          className={`flex-1 overflow-y-auto pb-4 transition-all duration-300 ${collapsed ? 'lg:px-2 px-4' : 'px-4'}`}
           style={{ scrollbarWidth: 'none' }}
         >
           <SidebarNav collapsed={collapsed} />
         </div>
 
         {/* ── Footer ── */}
-        <div className={`border-t border-[var(--glass-panel-border)] transition-all duration-300 ${collapsed ? 'md:p-3 p-4' : 'p-4'}`}>
+        <div className={`border-t border-[var(--glass-panel-border)] transition-all duration-300 ${collapsed ? 'lg:p-3 p-4' : 'p-4'}`}>
           {collapsed ? (
             /* Modo compacto en desktop */
-            <div className="hidden md:flex flex-col items-center gap-3">
+            <div className="hidden lg:flex flex-col items-center gap-3">
               <div
                 title={`${usuario.nombre} ${usuario.apellidos}`}
                 className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center"
@@ -237,7 +237,7 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
           ) : null}
 
           {/* Card expandida (siempre en móvil, en desktop cuando no colapsado) */}
-          <div className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/60 ${collapsed ? 'md:hidden' : ''}`}>
+          <div className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700/60 ${collapsed ? 'lg:hidden' : ''}`}>
             <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span className="material-symbols-outlined text-[12px] text-[var(--color-primary)] dark:text-sky-400">
