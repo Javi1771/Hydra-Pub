@@ -182,13 +182,19 @@ export default function AlmacenPage() {
         <div className="flex items-center gap-2 shrink-0">
           {/* Entrada — icono sólo en móvil, texto en sm+ */}
           <Button variant="outline" onClick={() => setEntradaOpen(true)}
-            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Entrada">
+            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2
+              text-emerald-600 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-700 hover:border-emerald-400
+              dark:text-emerald-400 dark:border-emerald-700 dark:bg-emerald-950/30 dark:hover:bg-emerald-900/40 dark:hover:text-emerald-300 dark:hover:border-emerald-600"
+            title="Registrar Entrada">
             <span className="material-symbols-outlined text-[18px] sm:mr-1.5">move_to_inbox</span>
             <span className="hidden sm:inline">Entrada</span>
           </Button>
           {/* Salida — icono sólo en móvil, texto en sm+ */}
           <Button variant="outline" onClick={() => setSalidaOpen(true)}
-            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2" title="Registrar Salida">
+            className="h-9 w-9 p-0 sm:h-10 sm:w-auto sm:px-4 sm:py-2
+              text-amber-600 border-amber-300 bg-amber-50 hover:bg-amber-100 hover:text-amber-700 hover:border-amber-400
+              dark:text-amber-400 dark:border-amber-700 dark:bg-amber-950/30 dark:hover:bg-amber-900/40 dark:hover:text-amber-300 dark:hover:border-amber-600"
+            title="Registrar Salida">
             <span className="material-symbols-outlined text-[18px] sm:mr-1.5">outbox</span>
             <span className="hidden sm:inline">Salida</span>
           </Button>

@@ -229,8 +229,11 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
                   title="Cerrar sesión"
                   className="w-9 h-9 rounded-lg flex items-center justify-center
                     text-red-500 hover:text-red-600
-                    bg-red-50 hover:bg-red-100 dark:bg-white/5 dark:hover:bg-white/10
-                    border border-red-200 dark:border-white/10
+                    bg-red-50 hover:bg-red-100
+                    border border-red-200
+                    dark:text-red-400 dark:hover:text-red-300
+                    dark:bg-red-950/30 dark:hover:bg-red-900/40
+                    dark:border-red-800/60 dark:hover:border-red-700
                     transition-colors duration-200"
                 >
                   <span className="material-symbols-outlined text-[18px]">logout</span>

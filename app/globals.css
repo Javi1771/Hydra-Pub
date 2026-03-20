@@ -109,6 +109,30 @@ body {
   }
 }
 
+/* ─── Sileo toast overrides ──────────────────────────────────────────────── */
+
+/* Colores de estado alineados al design system de Hydra */
+:root {
+  --sileo-state-success: oklch(0.696 0.17 149);   /* emerald-500 */
+  --sileo-state-error:   oklch(0.628 0.218 27);   /* red-500 */
+  --sileo-state-warning: oklch(0.769 0.176 72);   /* amber-500 */
+  --sileo-state-info:    oklch(0.623 0.214 259);  /* blue-600 (Hydra primary) */
+  --sileo-state-action:  oklch(0.672 0.198 293);  /* violet-500 */
+}
+
+/* Responsividad: ancho fluido en pantallas pequeñas */
+@media (max-width: 639px) {
+  :root {
+    --sileo-width: calc(100vw - 32px);
+  }
+
+  /* Fuerza que el viewport ocupe todo el ancho disponible en mobile */
+  [data-sileo-viewport] {
+    max-width: calc(100vw - 32px) !important;
+    padding-inline: 16px;
+  }
+}
+
 /* Base custom classes */
 @layer components {
   .neon-text-glow {
