@@ -30,10 +30,10 @@ export function SileoProvider() {
     return () => observer.disconnect();
   }, []);
 
-  // Detecta breakpoint mobile para posicionar el Toaster
+  // Detecta breakpoint desktop (≥1024px); mobile y tablet usan top-center
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 639px)');
-    const update = () => setIsMobile(mq.matches);
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsMobile(!mq.matches);
     update();
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
@@ -45,12 +45,12 @@ export function SileoProvider() {
 
   return (
     <Toaster
-      position={isMobile ? 'bottom-center' : 'bottom-right'}
+      position={isMobile ? 'top-center' : 'top-right'}
       theme={theme}
       offset={
         isMobile
-          ? { bottom: 16 }
-          : { bottom: 24, right: 24 }
+          ? { top: 16 }
+          : { top: 24, right: 24 }
       }
       options={{
         roundness: 18,
