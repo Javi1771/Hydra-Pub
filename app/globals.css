@@ -111,8 +111,11 @@ body {
 
 /* ─── Sileo toast overrides ──────────────────────────────────────────────── */
 
-/* Colores de estado alineados al design system de Hydra */
-:root {
+/* Colores de estado alineados al design system de Hydra.
+ * Sileo inyecta su CSS vía __insertCSS() en runtime (después de globals.css),
+ * por eso se usa :root:root (especificidad 0,1,0) para que nuestros tokens
+ * ganen sobre las variables de Sileo (especificidad 0,0,0). */
+:root:root {
   --sileo-state-success: oklch(0.696 0.17 149);   /* emerald-500 */
   --sileo-state-error:   oklch(0.628 0.218 27);   /* red-500 */
   --sileo-state-warning: oklch(0.769 0.176 72);   /* amber-500 */
@@ -120,35 +123,13 @@ body {
   --sileo-state-action:  oklch(0.672 0.198 293);  /* violet-500 */
 }
 
-/*
- * Sileo usa theme="dark" en light mode (fill blanco, texto oscuro)
- * y theme="light" en dark mode (fill oscuro, texto claro).
- * Sobreescribimos título y descripción con los tokens del design system.
- */
-
-/* Light mode → Sileo theme="dark": texto sobre fondo blanco */
-[data-sileo-viewport][data-theme="dark"] [data-sileo-title] {
-  color: #1e293b; /* --foreground light */
-}
-[data-sileo-viewport][data-theme="dark"] [data-sileo-description] {
-  color: rgba(30, 41, 59, 0.55);
-}
-
-/* Dark mode → Sileo theme="light": texto sobre fondo #131c2e */
-[data-sileo-viewport][data-theme="light"] [data-sileo-title] {
-  color: #f0f4f8; /* --foreground dark */
-}
-[data-sileo-viewport][data-theme="light"] [data-sileo-description] {
-  color: rgba(240, 244, 248, 0.55);
-}
-
-/* Responsividad: ancho fluido en móvil y tablet (<1024px) */
-@media (max-width: 1023px) {
+/* Responsividad: ancho fluido en pantallas pequeñas (móvil ≤639px).
+ * En tablet, el ancho fijo de 350px centrado en top-center es suficiente. */
+@media (max-width: 639px) {
   :root {
     --sileo-width: calc(100vw - 32px);
   }
 
-  /* Fuerza que el viewport ocupe todo el ancho disponible en móvil/tablet */
   [data-sileo-viewport] {
     max-width: calc(100vw - 32px) !important;
     padding-inline: 16px;
