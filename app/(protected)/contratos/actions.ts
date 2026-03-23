@@ -110,17 +110,59 @@ export async function obtenerEstadisticasContratos(): Promise<EstadisticasContra
   };
 }
 
-export async function obtenerContratos(): Promise<ContratoListItem[]> {
+export interface ContratosPaginados {
+  contratos: ContratoListItem[];
+  total: number;
+  totalPaginas: number;
+}
+
+export async function obtenerContratos(
+  pagina   = 1,
+  pageSize = 10,
+  query    = "",
+): Promise<ContratosPaginados> {
   const supabase = await createClient();
+  const q = query.trim();
 
-  const { data, error } = await supabase
+  // ── Si hay búsqueda por nombre de socio, resolverla primero ──
+  let citizenIdsFromSearch: string[] | null = null;
+  if (q) {
+    const { data: matchedCitizens } = await supabase
+      .from("citizens")
+      .select("id")
+      .or(`nombre.ilike.%${q}%,apellidos.ilike.%${q}%`)
+      .limit(200);
+    citizenIdsFromSearch = (matchedCitizens ?? []).map((c) => c.id);
+  }
+
+  // ── Query principal con paginación y conteo exacto ──
+  let baseQuery = supabase
     .from("contratos")
-    .select("id, numero_contrato, direccion_suministro, estado, contrato_pdf_url, created_at, citizen_id")
-    .order("created_at", { ascending: false })
-    .limit(50);
+    .select("id, numero_contrato, direccion_suministro, estado, contrato_pdf_url, created_at, citizen_id", { count: "exact" })
+    .order("created_at", { ascending: false });
 
-  if (error || !data) return [];
+  if (q) {
+    const orParts = [
+      `numero_contrato.ilike.%${q}%`,
+      `direccion_suministro.ilike.%${q}%`,
+      `estado.ilike.%${q}%`,
+    ];
+    if (citizenIdsFromSearch && citizenIdsFromSearch.length > 0) {
+      orParts.push(`citizen_id.in.(${citizenIdsFromSearch.join(",")})`);
+    }
+    baseQuery = baseQuery.or(orParts.join(","));
+  }
 
+  const from = (pagina - 1) * pageSize;
+  const to   = from + pageSize - 1;
+
+  const { data, error, count } = await baseQuery.range(from, to);
+
+  if (error || !data) return { contratos: [], total: 0, totalPaginas: 0 };
+
+  const total = count ?? 0;
+
+  // ── Resolver nombres de socios para esta página ──
   const citizenIds = [...new Set(data.map((c) => c.citizen_id))];
   const { data: citizens } = await supabase
     .from("citizens")
@@ -131,15 +173,19 @@ export async function obtenerContratos(): Promise<ContratoListItem[]> {
     (citizens ?? []).map((c) => [c.id, { nombre: c.nombre, apellidos: c.apellidos, folio: c.folio }])
   );
 
-  return data.map((contrato) => ({
-    id: contrato.id,
-    numero_contrato: contrato.numero_contrato,
-    direccion_suministro: contrato.direccion_suministro,
-    estado: contrato.estado,
-    contrato_pdf_url: contrato.contrato_pdf_url ?? null,
-    created_at: contrato.created_at,
-    citizen: citizenMap.get(contrato.citizen_id) ?? null,
-  }));
+  return {
+    contratos: data.map((contrato) => ({
+      id: contrato.id,
+      numero_contrato: contrato.numero_contrato,
+      direccion_suministro: contrato.direccion_suministro,
+      estado: contrato.estado,
+      contrato_pdf_url: contrato.contrato_pdf_url ?? null,
+      created_at: contrato.created_at,
+      citizen: citizenMap.get(contrato.citizen_id) ?? null,
+    })),
+    total,
+    totalPaginas: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 export interface MedidorInfo {
@@ -378,6 +424,28 @@ export async function registrarContrato(
     const message = e instanceof Error ? e.message : "Error desconocido";
     return { success: false, error: message };
   }
+}
+
+// ─── Actualizar lectura inicial del medidor ────────────────────────────────────
+
+export async function actualizarLecturaInicial(
+  contratoId: string,
+  nuevaLectura: string,
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createClient();
+
+  const lectura = nuevaLectura.trim();
+  if (!lectura || isNaN(Number(lectura)) || Number(lectura) < 0) {
+    return { success: false, error: "La lectura debe ser un número válido mayor o igual a 0." };
+  }
+
+  const { error } = await supabase
+    .from("medidores")
+    .update({ lectura_inicial: lectura, ultima_lectura: lectura, updated_at: new Date().toISOString() })
+    .eq("contrato_id", contratoId);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
 }
 
 // ─── Helper: asignar cooperaciones activas a un contrato recién creado ─────────

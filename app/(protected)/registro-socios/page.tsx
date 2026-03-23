@@ -206,9 +206,9 @@ export default function RegistroSociosPage() {
                   {([
                     { key: "todos",     label: "Todas",   icon: "format_list_bulleted", activeText: "text-slate-700 dark:text-slate-200" },
                     { key: "sin_tomas", label: "Ninguna", icon: "block",                activeText: "text-rose-600 dark:text-rose-400" },
-                    { key: "una",       label: "1",       icon: "looks_one",            activeText: "text-cyan-600 dark:text-cyan-300" },
-                    { key: "dos",       label: "2",       icon: "looks_two",            activeText: "text-blue-600 dark:text-blue-300" },
-                    { key: "tres_mas",  label: "3+",      icon: "more_horiz",           activeText: "text-violet-600 dark:text-violet-300" },
+                    { key: "una",       label: "Toma",       icon: "looks_one",            activeText: "text-cyan-600 dark:text-cyan-300" },
+                    { key: "dos",       label: "Tomas",       icon: "looks_two",            activeText: "text-blue-600 dark:text-blue-300" },
+                    { key: "tres_mas",  label: "Tomas",      icon: "filter_3",           activeText: "text-violet-600 dark:text-violet-300" },
                   ] as { key: FiltroTomas; label: string; icon: string; activeText: string }[]).map((f) => (
                     <button
                       key={f.key}

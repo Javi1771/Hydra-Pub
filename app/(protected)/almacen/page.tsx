@@ -273,36 +273,35 @@ export default function AlmacenPage() {
           </div>
         </div>
 
-        {/* ── Tabs ── */}
-        <div className="border-b border-slate-200 dark:border-white/[0.06] overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-          <nav className="-mb-px flex gap-4 sm:gap-6 min-w-max">
-            {(["inventario", "entradas", "historial", "kardex"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => handleTabChange(t)}
-                className={`pb-3 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  tab === t
-                    ? "border-[var(--color-neon-cyan)] text-slate-900 dark:text-white"
-                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
+        {/* ── Tabs — segmented control ── */}
+        <div className="flex gap-0.5 p-1 bg-slate-100/80 dark:bg-white/[0.05] rounded-xl">
+          {([
+            { key: "inventario", label: "Inventario", icon: "inventory_2",      count: materiales.length,              activeText: "text-blue-600 dark:text-blue-300"   },
+            { key: "entradas",   label: "Entradas",   icon: "move_to_inbox",    count: entradas.length,                activeText: "text-emerald-600 dark:text-emerald-300" },
+            { key: "historial",  label: "Salidas",    icon: "outbox",           count: salidas.length,                 activeText: "text-amber-600 dark:text-amber-300"  },
+            { key: "kardex",     label: "Kardex",     icon: "receipt_long",     count: entradas.length + salidas.length, activeText: "text-violet-600 dark:text-violet-300" },
+          ] as { key: "inventario"|"entradas"|"historial"|"kardex"; label: string; icon: string; count: number; activeText: string }[]).map((t) => (
+            <button
+              key={t.key}
+              onClick={() => handleTabChange(t.key)}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-2 rounded-[10px] text-xs font-semibold
+                transition-all duration-150
+                ${tab === t.key
+                  ? `bg-white dark:bg-white/[0.14] shadow-sm ring-1 ring-slate-200/80 dark:ring-white/[0.10] ${t.activeText}`
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
-              >
-                {t === "inventario" ? "Inventario"
-                  : t === "entradas" ? "Entradas"
-                  : t === "historial" ? "Salidas"
-                  : "Kardex"}
-                <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  tab === t
-                    ? "bg-[var(--color-primary)]/10 text-[var(--color-primary)] dark:text-[var(--color-neon-cyan)]"
-                    : "bg-slate-100 dark:bg-white/8 text-slate-500"
+            >
+              <span className="material-symbols-outlined text-[14px]">{t.icon}</span>
+              <span className="hidden min-[400px]:inline">{t.label}</span>
+              <span className={`rounded-full px-1.5 py-px text-[10px] font-bold leading-none transition-colors
+                ${tab === t.key
+                  ? "bg-current/10 text-current opacity-80"
+                  : "bg-slate-200/70 dark:bg-white/[0.08] text-slate-500 dark:text-slate-400"
                 }`}>
-                  {t === "inventario" ? materiales.length
-                    : t === "entradas" ? entradas.length
-                    : t === "historial" ? salidas.length
-                    : entradas.length + salidas.length}
-                </span>
-              </button>
-            ))}
-          </nav>
+                {t.count}
+              </span>
+            </button>
+          ))}
         </div>
 
         {/* ── Tab: Inventario ── */}
