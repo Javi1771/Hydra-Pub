@@ -2,7 +2,7 @@
 
 import { useActionState, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { registrarSocio, verificarCurp, verificarRfc } from "./actions";
+import { registrarSocio, verificarCurp, verificarRfc, verificarEmail } from "./actions";
 import { registroSocioSchema } from "./schema";
 import { DocumentUpload } from "@/components/document-upload";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
   const [curpMessage, setCurpMessage] = useState("");
   const [rfcStatus, setRfcStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [rfcMessage, setRfcMessage] = useState("");
+  const [emailStatus, setEmailStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
+  const [emailMessage, setEmailMessage] = useState("");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
   const [geocodedPosition, setGeocodedPosition] = useState<{ lat: number; lng: number } | null>(null);
@@ -156,6 +158,33 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
     }
   };
 
+  const handleEmailBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
+    const value = e.target.value.trim().toLowerCase();
+    if (value) validateField("email", value);
+
+    if (!value || !value.includes("@")) {
+      setEmailStatus("idle");
+      setEmailMessage("");
+      return;
+    }
+
+    setEmailStatus("checking");
+    setEmailMessage("");
+
+    const result = await verificarEmail(value);
+
+    if (result.error) {
+      setEmailStatus("error");
+      setEmailMessage(result.error);
+    } else if (result.existe) {
+      setEmailStatus("duplicate");
+      setEmailMessage("Este correo ya está registrado en el sistema.");
+    } else {
+      setEmailStatus("valid");
+      setEmailMessage("Correo disponible.");
+    }
+  };
+
   const handleDomicilioBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
     handleBlur(e);
     const address = e.target.value.trim();
@@ -191,6 +220,8 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
     if (name === "curp" && curpStatus === "valid") return inputSuccess;
     if (name === "rfc" && rfcStatus === "duplicate") return inputError;
     if (name === "rfc" && rfcStatus === "valid") return inputSuccess;
+    if (name === "email" && emailStatus === "duplicate") return inputError;
+    if (name === "email" && emailStatus === "valid") return inputSuccess;
     return inputNormal;
   };
 
@@ -414,10 +445,58 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
               id="email"
               name="email"
               placeholder="correo@ejemplo.com"
-              onBlur={handleBlur}
+              onBlur={handleEmailBlur}
               className={getInputClass("email")}
             />
+            {emailStatus === "checking" && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
+                Verificando disponibilidad...
+              </p>
+            )}
+            {emailStatus === "duplicate" && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">{emailMessage}</p>
+            )}
+            {emailStatus === "valid" && !allErrors.email && (
+              <p className="mt-1 flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                {emailMessage}
+              </p>
+            )}
+            {emailStatus === "error" && (
+              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{emailMessage}</p>
+            )}
             <FieldError errors={allErrors.email} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="ocupacion" className={labelClass}>
+              Ocupación <span className="text-slate-400 text-xs font-normal">(opcional)</span>
+            </label>
+            <input
+              type="text"
+              id="ocupacion"
+              name="ocupacion"
+              placeholder="Ej. Agricultor, Comerciante, Ama de casa"
+              className={inputNormal}
+            />
+          </div>
+          <div>
+            <label htmlFor="estado_civil" className={labelClass}>
+              Estado Civil <span className="text-slate-400 text-xs font-normal">(opcional)</span>
+            </label>
+            <select id="estado_civil" name="estado_civil" className={inputNormal}>
+              <option value="">Seleccionar...</option>
+              <option value="Soltero/a">Soltero/a</option>
+              <option value="Casado/a">Casado/a</option>
+              <option value="Divorciado/a">Divorciado/a</option>
+              <option value="Viudo/a">Viudo/a</option>
+              <option value="Unión libre">Unión libre</option>
+            </select>
           </div>
         </div>
 
@@ -494,7 +573,7 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
         <Button
           type="submit"
           isLoading={isPending}
-          disabled={curpStatus === "duplicate" || rfcStatus === "duplicate"}
+          disabled={curpStatus === "duplicate" || rfcStatus === "duplicate" || emailStatus === "duplicate"}
           className="w-full h-11"
         >
           Registrar socio

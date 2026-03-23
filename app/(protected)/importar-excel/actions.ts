@@ -1,0 +1,279 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+
+// ── Tipos ────────────────────────────────────────────────────────────────────
+
+export interface TomaImportar {
+  medidor: string;
+  direccion: string;
+}
+
+export interface CiudadanoImportar {
+  nombre: string;
+  apellidos: string;
+  curp: string;
+  fechaNacimiento: string;
+  domicilio: string;
+  telefono: string;
+  email: string;
+  rfc: string;
+  ocupacion: string;
+  estadoCivil: string;
+  rolId: 3 | 6;
+  tomas: TomaImportar[];
+}
+
+export interface ResultadoItem {
+  ciudadano: string;
+  folio?: string;
+  estado: "importado" | "omitido" | "error";
+  razon?: string;
+  tomas_ok?: number;
+  tomas_skip?: number;
+}
+
+export interface ResultadoImportacion {
+  success: boolean;
+  total: number;
+  importados: number;
+  omitidos: number;
+  errores: number;
+  error?: string;
+  detalles: ResultadoItem[];
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function nextFolio(current: string): string {
+  const n = parseInt(current.replace("HY-", ""), 10);
+  return `HY-${String(n + 1).padStart(3, "0")}`;
+}
+
+function nextContrato(current: string): string {
+  const n = parseInt(current.replace("CTR-", ""), 10);
+  return `CTR-${String(n + 1).padStart(4, "0")}`;
+}
+
+// ── Verificar preview (qué ya existe en BD) ──────────────────────────────────
+
+export interface PreviewCiudadano extends CiudadanoImportar {
+  yaExiste: boolean;
+  citizenId?: string;
+  folio?: string;
+  medidoresExistentes: string[];
+}
+
+export async function previewImportacion(
+  ciudadanos: CiudadanoImportar[]
+): Promise<{ previews: PreviewCiudadano[]; error?: string }> {
+  const supabase = await createClient();
+
+  // Obtener CURPs y medidores ya existentes
+  const curps = ciudadanos.filter((c) => c.curp).map((c) => c.curp.toUpperCase());
+  const medidores = ciudadanos.flatMap((c) => c.tomas.map((t) => t.medidor));
+
+  const [curpResult, medidorResult] = await Promise.all([
+    curps.length > 0
+      ? supabase.from("citizens").select("id, folio, curp").in("curp", curps)
+      : Promise.resolve({ data: [] }),
+    medidores.length > 0
+      ? supabase.from("medidores").select("numero_serie").in("numero_serie", medidores)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const curpMap = new Map<string, { id: string; folio: string }>(
+    (curpResult.data ?? []).map((c) => [c.curp, { id: c.id, folio: c.folio }])
+  );
+  const medidoresExistentes = new Set<string>(
+    (medidorResult.data ?? []).map((m) => m.numero_serie)
+  );
+
+  const previews: PreviewCiudadano[] = ciudadanos.map((c) => {
+    const existing = c.curp ? curpMap.get(c.curp.toUpperCase()) : undefined;
+    return {
+      ...c,
+      yaExiste: !!existing,
+      citizenId: existing?.id,
+      folio: existing?.folio,
+      medidoresExistentes: c.tomas
+        .filter((t) => medidoresExistentes.has(t.medidor))
+        .map((t) => t.medidor),
+    };
+  });
+
+  return { previews };
+}
+
+// ── Acción principal de importación ──────────────────────────────────────────
+
+export async function importarDesdeExcel(
+  ciudadanos: CiudadanoImportar[]
+): Promise<ResultadoImportacion> {
+  if (!ciudadanos.length) {
+    return { success: false, total: 0, importados: 0, omitidos: 0, errores: 0, error: "No hay datos para importar.", detalles: [] };
+  }
+
+  const supabase = await createClient();
+
+  // 1. Obtener folio máximo actual
+  const { data: folioData } = await supabase
+    .from("citizens")
+    .select("folio")
+    .like("folio", "HY-%")
+    .order("folio", { ascending: false })
+    .limit(1);
+
+  let folioActual = folioData?.[0]?.folio as string ?? "HY-000";
+
+  // 2. Obtener número de contrato máximo
+  const { data: contratoData } = await supabase
+    .from("contratos")
+    .select("numero_contrato")
+    .like("numero_contrato", "CTR-%");
+
+  const nums = (contratoData ?? [])
+    .map((r) => parseInt((r.numero_contrato as string).replace("CTR-", ""), 10))
+    .filter((n) => !isNaN(n));
+  let contratoActual = nums.length > 0 ? `CTR-${String(Math.max(...nums)).padStart(4, "0")}` : "CTR-0000";
+
+  // 3. Verificar qué CURP/medidores ya existen
+  const curps = ciudadanos.filter((c) => c.curp).map((c) => c.curp.toUpperCase());
+  const todosLosMedidores = ciudadanos.flatMap((c) => c.tomas.map((t) => t.medidor));
+
+  const [existentesCurp, existentesMedidor] = await Promise.all([
+    curps.length > 0
+      ? supabase.from("citizens").select("id, folio, curp").in("curp", curps)
+      : Promise.resolve({ data: [] }),
+    todosLosMedidores.length > 0
+      ? supabase.from("medidores").select("numero_serie").in("numero_serie", todosLosMedidores)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const curpExistenteMap = new Map<string, string>(
+    (existentesCurp.data ?? []).map((c) => [c.curp, c.id])
+  );
+  const medidoresExistentes = new Set<string>(
+    (existentesMedidor.data ?? []).map((m) => m.numero_serie)
+  );
+
+  const detalles: ResultadoItem[] = [];
+  let importados = 0;
+  let omitidos = 0;
+  let errores = 0;
+
+  // 4. Procesar cada ciudadano
+  for (const ciudadano of ciudadanos) {
+    const nombreCompleto = `${ciudadano.nombre} ${ciudadano.apellidos}`.trim();
+    let citizenId: string | null = null;
+
+    // Verificar si ya existe por CURP
+    if (ciudadano.curp && curpExistenteMap.has(ciudadano.curp.toUpperCase())) {
+      citizenId = curpExistenteMap.get(ciudadano.curp.toUpperCase())!;
+      // Ciudadano ya existe → solo agregar tomas nuevas
+    } else {
+      // Crear ciudadano nuevo
+      folioActual = nextFolio(folioActual);
+
+      const { data: newCitizen, error: citizenError } = await supabase
+        .from("citizens")
+        .insert({
+          folio: folioActual,
+          nombre: ciudadano.nombre,
+          apellidos: ciudadano.apellidos,
+          curp: ciudadano.curp ? ciudadano.curp.toUpperCase() : null,
+          fecha_nacimiento: ciudadano.fechaNacimiento || null,
+          domicilio: ciudadano.domicilio || null,
+          telefono: ciudadano.telefono || null,
+          email: ciudadano.email || null,
+          fuente: "EXCEL",
+          photo_url: "",
+        })
+        .select("id")
+        .single();
+
+      if (citizenError || !newCitizen) {
+        detalles.push({ ciudadano: nombreCompleto, estado: "error", razon: citizenError?.message ?? "Error al crear ciudadano" });
+        errores++;
+        continue;
+      }
+
+      citizenId = newCitizen.id;
+
+      // citizen_roles
+      await supabase.from("citizen_roles").insert({
+        citizen_id: citizenId,
+        rol_id: ciudadano.rolId,
+        vigente: true,
+      });
+
+      // hydra_socio_data (solo si tiene datos extendidos)
+      if (ciudadano.curp || ciudadano.rfc || ciudadano.ocupacion || ciudadano.estadoCivil) {
+        await supabase.from("hydra_socio_data").insert({
+          citizen_id: citizenId,
+          rfc: ciudadano.rfc || null,
+          ocupacion: ciudadano.ocupacion || null,
+          estado_civil: ciudadano.estadoCivil || null,
+        });
+      }
+    }
+
+    // 5. Crear tomas (contratos + medidores) para este ciudadano
+    let tomasOk = 0;
+    let tomasSkip = 0;
+
+    for (const toma of ciudadano.tomas) {
+      if (medidoresExistentes.has(toma.medidor)) {
+        tomasSkip++;
+        continue;
+      }
+
+      contratoActual = nextContrato(contratoActual);
+
+      const { data: contrato, error: contratoError } = await supabase
+        .from("contratos")
+        .insert({
+          numero_contrato: contratoActual,
+          citizen_id: citizenId,
+          direccion_suministro: toma.direccion || "Sin dirección",
+          estado: "activo",
+        })
+        .select("id")
+        .single();
+
+      if (contratoError || !contrato) {
+        tomasSkip++;
+        continue;
+      }
+
+      await supabase.from("medidores").insert({
+        contrato_id: contrato.id,
+        numero_serie: toma.medidor,
+        lectura_inicial: 0,
+        ultima_lectura: 0,
+        activo: true,
+      });
+
+      medidoresExistentes.add(toma.medidor);
+      tomasOk++;
+    }
+
+    detalles.push({
+      ciudadano: nombreCompleto,
+      folio: folioActual,
+      estado: "importado",
+      tomas_ok: tomasOk,
+      tomas_skip: tomasSkip,
+    });
+    importados++;
+  }
+
+  return {
+    success: true,
+    total: ciudadanos.length,
+    importados,
+    omitidos,
+    errores,
+    detalles,
+  };
+}

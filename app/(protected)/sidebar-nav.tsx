@@ -8,6 +8,7 @@ const navItems = [
   { label: "Asambleas",          href: "/asambleas",             icon: "groups",         isNew: true },
   { label: "Análisis de Datos",  href: "/analisis-datos",        icon: "bar_chart",      isNew: true },
   { label: "Registro de Socios", href: "/registro-socios",       icon: "group"          },
+  { label: "Importar Excel",    href: "/importar-excel",         icon: "upload_file",    isNew: true },
   { label: "Contratos",          href: "/contratos",             icon: "description",    isNew: true },
   { label: "Conceptos de Cargo", href: "/conceptos-cargo",       icon: "receipt_long"   },
   { label: "Lecturas",           href: "/lecturas",              icon: "speed"          },

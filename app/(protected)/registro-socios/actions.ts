@@ -25,6 +25,28 @@ export async function verificarCurp(
   return { existe: data !== null && data.length > 0 };
 }
 
+export async function verificarEmail(
+  email: string
+): Promise<{ existe: boolean; error?: string }> {
+  if (!email || !email.includes("@")) {
+    return { existe: false, error: "Email inválido." };
+  }
+
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("citizens")
+    .select("id")
+    .ilike("email", email.trim())
+    .limit(1);
+
+  if (error) {
+    return { existe: false, error: `Error al verificar: ${error.message}` };
+  }
+
+  return { existe: data !== null && data.length > 0 };
+}
+
 export async function verificarRfc(
   rfc: string
 ): Promise<{ existe: boolean; error?: string }> {
@@ -90,6 +112,8 @@ export async function registrarSocio(
     huella_hash: (formData.get("huella_hash") as string) || "",
     latitud: (formData.get("latitud") as string) || "",
     longitud: (formData.get("longitud") as string) || "",
+    ocupacion: (formData.get("ocupacion") as string) || "",
+    estado_civil: (formData.get("estado_civil") as string) || "",
   };
 
   const parsed = registroSocioSchema.safeParse(raw);
@@ -108,7 +132,7 @@ export async function registrarSocio(
     };
   }
 
-  const { folio, nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, rfc, huella_hash, latitud, longitud } = parsed.data;
+  const { folio, nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, rfc, huella_hash, latitud, longitud, ocupacion, estado_civil } = parsed.data;
 
   // Verify CURP is not duplicated server-side
   const curpCheck = await verificarCurp(curp);
@@ -183,6 +207,8 @@ export async function registrarSocio(
         huella_hash: huella_hash || null,
         latitud: typeof latitud === "number" ? latitud : null,
         longitud: typeof longitud === "number" ? longitud : null,
+        ocupacion: ocupacion || null,
+        estado_civil: estado_civil || null,
       }),
     ]);
 
@@ -204,7 +230,8 @@ export async function registrarSocio(
 // ── Stats y búsqueda ──
 
 export interface EstadisticasSocios {
-  total: number;
+  totalHydra: number;
+  totalExcel: number;
   esteMes: number;
 }
 
@@ -220,22 +247,20 @@ export interface SocioBusqueda {
 export async function obtenerEstadisticasSocios(): Promise<EstadisticasSocios> {
   const supabase = await createClient();
 
-  const { count: total } = await supabase
-    .from("citizens")
-    .select("*", { count: "exact", head: true });
-
   const inicioMes = new Date();
   inicioMes.setDate(1);
   inicioMes.setHours(0, 0, 0, 0);
 
-  const { count: esteMes } = await supabase
-    .from("citizens")
-    .select("*", { count: "exact", head: true })
-    .gte("created_at", inicioMes.toISOString());
+  const [hydraResult, excelResult, esteMesResult] = await Promise.all([
+    supabase.from("citizens").select("*", { count: "exact", head: true }).eq("fuente", "HYDRA"),
+    supabase.from("citizens").select("*", { count: "exact", head: true }).eq("fuente", "EXCEL"),
+    supabase.from("citizens").select("*", { count: "exact", head: true }).eq("fuente", "HYDRA").gte("created_at", inicioMes.toISOString()),
+  ]);
 
   return {
-    total: total ?? 0,
-    esteMes: esteMes ?? 0,
+    totalHydra: hydraResult.count ?? 0,
+    totalExcel: excelResult.count ?? 0,
+    esteMes:    esteMesResult.count ?? 0,
   };
 }
 
@@ -257,6 +282,400 @@ export async function buscarSocios(query: string): Promise<SocioBusqueda[]> {
   if (error) return [];
   return data ?? [];
 }
+
+// ── Listado paginado ────────────────────────────────────────────────────────
+
+export type FiltroDocumentos = "todos" | "completos" | "incompletos";
+export type FiltroTomas = "todos" | "sin_tomas" | "una" | "dos" | "tres_mas";
+
+export interface SocioListItem {
+  id: string;
+  folio: string;
+  nombre: string;
+  apellidos: string;
+  curp: string;
+  telefono: string;
+  email: string | null;
+  created_at: string;
+  documentos_completos: boolean;
+  fuente: string;
+  tomas_count: number;
+}
+
+export interface PaginacionSocios {
+  pagina: number;
+  totalPaginas: number;
+  total: number;
+}
+
+const POR_PAGINA = 5;
+
+export async function listarSocios(
+  pagina: number = 1,
+  query: string = "",
+  filtro: FiltroDocumentos = "todos",
+  filtroTomas: FiltroTomas = "todos"
+): Promise<{ socios: SocioListItem[]; paginacion: PaginacionSocios }> {
+  const supabase = await createClient();
+
+  const { data: rawData } = await supabase
+    .from("citizens")
+    .select(`
+      id, folio, nombre, apellidos, curp, telefono, email, created_at, fuente,
+      hydra_socio_data (acta_nacimiento_url, ine_url, documento_curp_url),
+      contratos (id)
+    `)
+    .in("fuente", ["HYDRA", "EXCEL"])
+    .order("created_at", { ascending: false });
+
+  const todos: SocioListItem[] = (rawData ?? []).map((c) => {
+    const sdArr = c.hydra_socio_data as {
+      acta_nacimiento_url: string | null;
+      ine_url: string | null;
+      documento_curp_url: string | null;
+    }[] | null;
+    const sd = Array.isArray(sdArr) ? sdArr[0] : sdArr;
+    const contratosArr = c.contratos as { id: string }[] | null;
+    return {
+      id: c.id,
+      folio: c.folio,
+      nombre: c.nombre,
+      apellidos: c.apellidos,
+      curp: c.curp,
+      telefono: c.telefono,
+      email: c.email ?? null,
+      created_at: c.created_at,
+      documentos_completos: !!(sd?.acta_nacimiento_url && sd?.ine_url && sd?.documento_curp_url),
+      fuente: c.fuente ?? "HYDRA",
+      tomas_count: Array.isArray(contratosArr) ? contratosArr.length : 0,
+    };
+  });
+
+  // Filter by search
+  const q = query.trim().toLowerCase();
+  let filtrados = q
+    ? todos.filter(
+        (s) =>
+          s.nombre?.toLowerCase().includes(q) ||
+          s.apellidos?.toLowerCase().includes(q) ||
+          s.curp?.toLowerCase().includes(q) ||
+          s.folio?.toLowerCase().includes(q)
+      )
+    : todos;
+
+  // Filter by completeness
+  if (filtro === "completos") filtrados = filtrados.filter((s) => s.documentos_completos);
+  if (filtro === "incompletos") filtrados = filtrados.filter((s) => !s.documentos_completos);
+
+  // Filter by tomas count
+  if (filtroTomas === "sin_tomas") filtrados = filtrados.filter((s) => s.tomas_count === 0);
+  else if (filtroTomas === "una") filtrados = filtrados.filter((s) => s.tomas_count === 1);
+  else if (filtroTomas === "dos") filtrados = filtrados.filter((s) => s.tomas_count === 2);
+  else if (filtroTomas === "tres_mas") filtrados = filtrados.filter((s) => s.tomas_count >= 3);
+
+  const total = filtrados.length;
+  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const socios = filtrados.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+
+  return { socios, paginacion: { pagina, totalPaginas, total } };
+}
+
+// ── Detalle completo de un socio ────────────────────────────────────────────
+
+export interface SocioDataDetalle {
+  id: string;
+  rfc: string | null;
+  acta_nacimiento_url: string | null;
+  ine_url: string | null;
+  documento_curp_url: string | null;
+  ocupacion: string | null;
+  estado_civil: string | null;
+  latitud: number | null;
+  longitud: number | null;
+}
+
+export interface ContratoMedidorDetalle {
+  id: string;
+  numero_contrato: string;
+  direccion_suministro: string;
+  estado: string;
+  medidor: {
+    numero_serie: string;
+    lectura_inicial: number | null;
+    ultima_lectura: number | null;
+  } | null;
+}
+
+export interface SocioDetalle {
+  id: string;
+  folio: string;
+  nombre: string;
+  apellidos: string;
+  curp: string;
+  fecha_nacimiento: string | null;
+  domicilio: string;
+  telefono: string;
+  email: string | null;
+  fuente: string;
+  created_at: string;
+  rol_id: number;
+  socio_data: SocioDataDetalle | null;
+  contratos: ContratoMedidorDetalle[];
+}
+
+export async function obtenerSocioDetalle(id: string): Promise<SocioDetalle | null> {
+  const supabase = await createClient();
+
+  const { data: citizen } = await supabase
+    .from("citizens")
+    .select("id, folio, nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, fuente, created_at")
+    .eq("id", id)
+    .single();
+
+  if (!citizen) return null;
+
+  const [sdResult, contratosResult, rolResult] = await Promise.all([
+    supabase
+      .from("hydra_socio_data")
+      .select("id, rfc, acta_nacimiento_url, ine_url, documento_curp_url, ocupacion, estado_civil, latitud, longitud")
+      .eq("citizen_id", id)
+      .single(),
+    supabase
+      .from("contratos")
+      .select("id, numero_contrato, direccion_suministro, estado")
+      .eq("citizen_id", id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("citizen_roles")
+      .select("rol_id")
+      .eq("citizen_id", id)
+      .eq("vigente", true)
+      .order("created_at", { ascending: false })
+      .limit(1),
+  ]);
+
+  const contratos = contratosResult.data ?? [];
+  const contratoIds = contratos.map((c) => c.id);
+
+  let medidoresMap: Map<string, { numero_serie: string; lectura_inicial: number | null; ultima_lectura: number | null }> = new Map();
+  if (contratoIds.length > 0) {
+    const { data: medidores } = await supabase
+      .from("medidores")
+      .select("contrato_id, numero_serie, lectura_inicial, ultima_lectura")
+      .in("contrato_id", contratoIds);
+    for (const m of medidores ?? []) {
+      medidoresMap.set(m.contrato_id, {
+        numero_serie: m.numero_serie,
+        lectura_inicial: m.lectura_inicial ?? null,
+        ultima_lectura: m.ultima_lectura ?? null,
+      });
+    }
+  }
+
+  return {
+    id: citizen.id,
+    folio: citizen.folio,
+    nombre: citizen.nombre,
+    apellidos: citizen.apellidos,
+    curp: citizen.curp,
+    fecha_nacimiento: citizen.fecha_nacimiento ?? null,
+    domicilio: citizen.domicilio,
+    telefono: citizen.telefono,
+    email: citizen.email ?? null,
+    fuente: citizen.fuente,
+    created_at: citizen.created_at,
+    rol_id: rolResult.data?.[0]?.rol_id ?? 6,
+    socio_data: sdResult.data ?? null,
+    contratos: contratos.map((c) => ({
+      id: c.id,
+      numero_contrato: c.numero_contrato,
+      direccion_suministro: c.direccion_suministro,
+      estado: c.estado,
+      medidor: medidoresMap.get(c.id) ?? null,
+    })),
+  };
+}
+
+// ── Actualizar documento de un socio ────────────────────────────────────────
+
+export async function actualizarDocumentoSocio(
+  formData: FormData
+): Promise<{ success: boolean; url?: string; error?: string }> {
+  const socioDataId = formData.get("socio_data_id") as string;
+  const tipo = formData.get("tipo") as "acta_nacimiento" | "ine" | "documento_curp";
+  const folio = formData.get("folio") as string;
+  const file = formData.get("archivo") as File | null;
+
+  if (!socioDataId || !tipo || !folio) {
+    return { success: false, error: "Datos incompletos." };
+  }
+  if (!file || file.size === 0) {
+    return { success: false, error: "No se seleccionó ningún archivo." };
+  }
+
+  const supabase = await createClient();
+
+  const extension = file.name.split(".").pop() || "pdf";
+  const path = `${folio}/${tipo}.${extension}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("documentos-socios")
+    .upload(path, file, { upsert: true });
+
+  if (uploadError) {
+    return { success: false, error: `Error al subir archivo: ${uploadError.message}` };
+  }
+
+  const { data: urlData } = supabase.storage.from("documentos-socios").getPublicUrl(path);
+  const url = urlData.publicUrl;
+
+  const updateField: Record<string, string> = {
+    acta_nacimiento: "acta_nacimiento_url",
+    ine: "ine_url",
+    documento_curp: "documento_curp_url",
+  };
+
+  const { error: updateError } = await supabase
+    .from("hydra_socio_data")
+    .update({ [updateField[tipo]]: url })
+    .eq("id", socioDataId);
+
+  if (updateError) {
+    return { success: false, error: `Error al actualizar registro: ${updateError.message}` };
+  }
+
+  return { success: true, url };
+}
+
+// ── Actualizar lectura inicial de un medidor ─────────────────────────────────
+
+export async function actualizarLecturaInicialMedidor(
+  contratoId: string,
+  nuevaLectura: number
+): Promise<{ success: boolean; error?: string }> {
+  if (!contratoId || isNaN(nuevaLectura) || nuevaLectura < 0) {
+    return { success: false, error: "Datos inválidos." };
+  }
+
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("medidores")
+    .update({
+      lectura_inicial:       nuevaLectura,
+      ultima_lectura:        nuevaLectura,
+      ultima_lectura_fecha:  new Date().toISOString(),
+    })
+    .eq("contrato_id", contratoId);
+
+  if (error) return { success: false, error: error.message };
+  return { success: true };
+}
+
+// ── Actualizar datos personales del ciudadano ─────────────────────────────────
+
+export interface ActualizarDatosResult {
+  success: boolean;
+  error?: string;
+  newSocioDataId?: string;
+}
+
+export async function actualizarDatosCiudadano(
+  citizenId: string,
+  socioDataId: string | null,
+  data: {
+    nombre: string;
+    apellidos: string;
+    curp: string;
+    fecha_nacimiento: string;
+    domicilio: string;
+    telefono: string;
+    email: string;
+    rfc: string;
+    ocupacion: string;
+    estado_civil: string;
+  }
+): Promise<ActualizarDatosResult> {
+  const supabase = await createClient();
+
+  // Update citizens table
+  const { error: citizenError } = await supabase
+    .from("citizens")
+    .update({
+      nombre: data.nombre || undefined,
+      apellidos: data.apellidos || undefined,
+      curp: data.curp ? data.curp.toUpperCase() : undefined,
+      fecha_nacimiento: data.fecha_nacimiento || undefined,
+      domicilio: data.domicilio || undefined,
+      telefono: data.telefono || undefined,
+      email: data.email || null,
+    })
+    .eq("id", citizenId);
+
+  if (citizenError) return { success: false, error: citizenError.message };
+
+  // Update or create hydra_socio_data
+  const extData = {
+    rfc: data.rfc ? data.rfc.toUpperCase() : null,
+    ocupacion: data.ocupacion || null,
+    estado_civil: data.estado_civil || null,
+  };
+
+  if (socioDataId) {
+    const { error } = await supabase
+      .from("hydra_socio_data")
+      .update(extData)
+      .eq("id", socioDataId);
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } else {
+    const { data: newSd, error } = await supabase
+      .from("hydra_socio_data")
+      .insert({ citizen_id: citizenId, ...extData })
+      .select("id")
+      .single();
+    if (error) return { success: false, error: error.message };
+    return { success: true, newSocioDataId: newSd?.id };
+  }
+}
+
+// ── Verificar completud y actualizar rol ──────────────────────────────────────
+
+export async function verificarYActualizarRol(
+  citizenId: string
+): Promise<{ rolActualizado: boolean; nuevoRol?: number; error?: string }> {
+  const supabase = await createClient();
+
+  const [ciudadanoResult, sdResult, rolResult] = await Promise.all([
+    supabase.from("citizens").select("nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono").eq("id", citizenId).single(),
+    supabase.from("hydra_socio_data").select("acta_nacimiento_url, ine_url, documento_curp_url").eq("citizen_id", citizenId).single(),
+    supabase.from("citizen_roles").select("rol_id").eq("citizen_id", citizenId).eq("vigente", true).order("created_at", { ascending: false }).limit(1),
+  ]);
+
+  const c = ciudadanoResult.data;
+  const sd = sdResult.data;
+  const rolActual = rolResult.data?.[0]?.rol_id ?? 6;
+
+  const completo = !!(
+    c?.nombre && c?.apellidos && c?.curp && c?.fecha_nacimiento &&
+    c?.domicilio && c?.telefono &&
+    sd?.acta_nacimiento_url && sd?.ine_url && sd?.documento_curp_url
+  );
+
+  if (completo && rolActual !== 3) {
+    const { error } = await supabase
+      .from("citizen_roles")
+      .update({ rol_id: 3 })
+      .eq("citizen_id", citizenId)
+      .eq("vigente", true);
+    if (error) return { rolActualizado: false, error: error.message };
+    return { rolActualizado: true, nuevoRol: 3 };
+  }
+
+  return { rolActualizado: false };
+}
+
+// ── Upload helper (internal) ─────────────────────────────────────────────────
 
 async function subirDocumento(
   supabase: Awaited<ReturnType<typeof createClient>>,
