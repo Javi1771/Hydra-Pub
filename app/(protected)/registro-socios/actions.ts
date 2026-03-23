@@ -69,24 +69,35 @@ export async function verificarRfc(
   return { existe: data !== null && data.length > 0 };
 }
 
-export async function obtenerSiguienteFolio(): Promise<string> {
-  const supabase = await createClient();
+// ── Generador de folio CZD-{iniciales}-{consecutivo} ─────────────────────────
+
+function calcularIniciales(nombre: string, apellidos: string): string {
+  return `${nombre} ${apellidos}`
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+async function generarFolio(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  nombre: string,
+  apellidos: string
+): Promise<string> {
+  const iniciales = calcularIniciales(nombre, apellidos);
 
   const { data } = await supabase
     .from("citizens")
     .select("folio")
-    .like("folio", "HY-%")
-    .order("folio", { ascending: false })
-    .limit(1);
+    .like("folio", "CZD-%");
 
-  if (!data || data.length === 0) {
-    return "HY-001";
-  }
+  const maxNum = (data ?? []).reduce((max, r) => {
+    const parts = (r.folio as string).split("-");
+    const n = parseInt(parts[parts.length - 1], 10);
+    return isNaN(n) ? max : Math.max(max, n);
+  }, 0);
 
-  const ultimoFolio = data[0].folio as string;
-  const numero = parseInt(ultimoFolio.replace("HY-", ""), 10);
-  const siguienteNumero = (numero + 1).toString().padStart(3, "0");
-  return `HY-${siguienteNumero}`;
+  return `CZD-${iniciales}-${String(maxNum + 1).padStart(6, "0")}`;
 }
 
 export interface RegistroResult {
@@ -100,7 +111,6 @@ export async function registrarSocio(
   formData: FormData
 ): Promise<RegistroResult> {
   const raw = {
-    folio: formData.get("folio") as string,
     nombre: formData.get("nombre") as string,
     apellidos: formData.get("apellidos") as string,
     curp: ((formData.get("curp") as string) || "").toUpperCase(),
@@ -132,7 +142,7 @@ export async function registrarSocio(
     };
   }
 
-  const { folio, nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, rfc, huella_hash, latitud, longitud, ocupacion, estado_civil } = parsed.data;
+  const { nombre, apellidos, curp, fecha_nacimiento, domicilio, telefono, email, rfc, huella_hash, latitud, longitud, ocupacion, estado_civil } = parsed.data;
 
   // Verify CURP is not duplicated server-side
   const curpCheck = await verificarCurp(curp);
@@ -157,6 +167,9 @@ export async function registrarSocio(
   }
 
   const supabase = await createClient();
+
+  // Generar folio automáticamente con el nuevo formato CZD-{iniciales}-{consecutivo}
+  const folio = await generarFolio(supabase, nombre, apellidos);
 
   const actaNacimiento = formData.get("acta_nacimiento") as File | null;
   const ine = formData.get("ine") as File | null;
@@ -192,11 +205,15 @@ export async function registrarSocio(
 
     const citizenId = citizen.id;
 
-    const [rolesResult, socioDataResult] = await Promise.all([
+    const [rolesResult, userRolesResult, socioDataResult] = await Promise.all([
       supabase.from("citizen_roles").insert({
         citizen_id: citizenId,
         rol_id: 3,
         vigente: true,
+      }),
+      supabase.from("user_roles").insert({
+        user_id: citizenId,
+        role: "ciudadano",
       }),
       supabase.from("hydra_socio_data").insert({
         citizen_id: citizenId,
@@ -214,6 +231,10 @@ export async function registrarSocio(
 
     if (rolesResult.error) {
       return { success: false, error: `Error al asignar rol: ${rolesResult.error.message}` };
+    }
+
+    if (userRolesResult.error) {
+      return { success: false, error: `Error al registrar user_roles: ${userRolesResult.error.message}` };
     }
 
     if (socioDataResult.error) {

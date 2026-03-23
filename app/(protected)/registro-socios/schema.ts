@@ -5,7 +5,6 @@ const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 const PHONE_REGEX = /^\d{10}$/;
 
 export const registroSocioSchema = z.object({
-  folio: z.string().min(1, "El folio es obligatorio."),
   nombre: z
     .string()
     .min(2, "El nombre debe tener al menos 2 caracteres.")

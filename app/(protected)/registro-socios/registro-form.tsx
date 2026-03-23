@@ -55,12 +55,11 @@ async function submitAction(
 }
 
 interface RegistroFormProps {
-  folioInicial: string;
   isModal?: boolean;
   onSuccess?: () => void;
 }
 
-export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormProps) {
+export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
   const [state, formAction, isPending] = useActionState(submitAction, {
     success: false,
   });
@@ -270,12 +269,11 @@ export function RegistroForm({ folioInicial, isModal, onSuccess }: RegistroFormP
           <label className={labelClass}>Folio asignado</label>
           <input
             type="text"
-            name="folio"
-            value={folioInicial}
+            value="CZD-••••-••••••  (se genera al registrar)"
             readOnly
-            className={`${inputBase} cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400`}
+            className={`${inputBase} cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-500 font-mono text-xs`}
           />
-          <p className="mt-1 text-xs text-slate-400">Se asigna automáticamente.</p>
+          <p className="mt-1 text-xs text-slate-400">Se genera automáticamente con tus iniciales al guardar.</p>
         </div>
       </section>
 

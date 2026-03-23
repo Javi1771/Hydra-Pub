@@ -45,9 +45,17 @@ export interface ResultadoImportacion {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function nextFolio(current: string): string {
-  const n = parseInt(current.replace("HY-", ""), 10);
-  return `HY-${String(n + 1).padStart(3, "0")}`;
+function calcularIniciales(nombre: string, apellidos: string): string {
+  return `${nombre} ${apellidos}`
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+function generarFolioExcel(nombre: string, apellidos: string, consecutivo: number): string {
+  const iniciales = calcularIniciales(nombre, apellidos);
+  return `CZD-${iniciales}-${String(consecutivo).padStart(6, "0")}`;
 }
 
 function nextContrato(current: string): string {
@@ -116,15 +124,17 @@ export async function importarDesdeExcel(
 
   const supabase = await createClient();
 
-  // 1. Obtener folio máximo actual
+  // 1. Obtener consecutivo máximo actual (todos los folios CZD-)
   const { data: folioData } = await supabase
     .from("citizens")
     .select("folio")
-    .like("folio", "HY-%")
-    .order("folio", { ascending: false })
-    .limit(1);
+    .like("folio", "CZD-%");
 
-  let folioActual = folioData?.[0]?.folio as string ?? "HY-000";
+  let consecutivoActual = (folioData ?? []).reduce((max, r) => {
+    const parts = (r.folio as string).split("-");
+    const n = parseInt(parts[parts.length - 1], 10);
+    return isNaN(n) ? max : Math.max(max, n);
+  }, 0);
 
   // 2. Obtener número de contrato máximo
   const { data: contratoData } = await supabase
@@ -166,6 +176,7 @@ export async function importarDesdeExcel(
   for (const ciudadano of ciudadanos) {
     const nombreCompleto = `${ciudadano.nombre} ${ciudadano.apellidos}`.trim();
     let citizenId: string | null = null;
+    let folioResultante: string | undefined;
 
     // Verificar si ya existe por CURP
     if (ciudadano.curp && curpExistenteMap.has(ciudadano.curp.toUpperCase())) {
@@ -173,12 +184,14 @@ export async function importarDesdeExcel(
       // Ciudadano ya existe → solo agregar tomas nuevas
     } else {
       // Crear ciudadano nuevo
-      folioActual = nextFolio(folioActual);
+      consecutivoActual++;
+      const folioNuevo = generarFolioExcel(ciudadano.nombre, ciudadano.apellidos, consecutivoActual);
+      folioResultante = folioNuevo;
 
       const { data: newCitizen, error: citizenError } = await supabase
         .from("citizens")
         .insert({
-          folio: folioActual,
+          folio: folioNuevo,
           nombre: ciudadano.nombre,
           apellidos: ciudadano.apellidos,
           curp: ciudadano.curp ? ciudadano.curp.toUpperCase() : null,
@@ -205,6 +218,12 @@ export async function importarDesdeExcel(
         citizen_id: citizenId,
         rol_id: ciudadano.rolId,
         vigente: true,
+      });
+
+      // user_roles
+      await supabase.from("user_roles").insert({
+        user_id: citizenId,
+        role: "ciudadano",
       });
 
       // hydra_socio_data (solo si tiene datos extendidos)
@@ -260,7 +279,7 @@ export async function importarDesdeExcel(
 
     detalles.push({
       ciudadano: nombreCompleto,
-      folio: folioActual,
+      folio: folioResultante,
       estado: "importado",
       tomas_ok: tomasOk,
       tomas_skip: tomasSkip,
