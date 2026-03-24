@@ -23,13 +23,13 @@ const FILTROS: { key: FiltroDocumentos; label: string; icon: string; activeClass
   },
   {
     key: "completos",
-    label: "Completos",
+    label: "Completo",
     icon: "check_circle",
     activeClass: "bg-emerald-500 dark:bg-emerald-600 text-white ring-1 ring-emerald-400/40",
   },
   {
     key: "incompletos",
-    label: "Incompletos",
+    label: "Incompleto",
     icon: "warning",
     activeClass: "bg-amber-500 dark:bg-amber-600 text-white ring-1 ring-amber-400/40",
   },
@@ -165,7 +165,7 @@ export default function RegistroSociosPage() {
 
           {/* ── Filtros ── */}
           <div className="px-4 pt-4 pb-3 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
               {/* Documentos — segmented control */}
               <div className="space-y-2">
@@ -208,7 +208,7 @@ export default function RegistroSociosPage() {
                     { key: "sin_tomas", label: "Ninguna", icon: "block",                activeText: "text-rose-600 dark:text-rose-400" },
                     { key: "una",       label: "Toma",       icon: "looks_one",            activeText: "text-cyan-600 dark:text-cyan-300" },
                     { key: "dos",       label: "Tomas",       icon: "looks_two",            activeText: "text-blue-600 dark:text-blue-300" },
-                    { key: "tres_mas",  label: "Tomas",      icon: "filter_3",           activeText: "text-violet-600 dark:text-violet-300" },
+                    { key: "tres_mas",  label: "O más",      icon: "filter_3",           activeText: "text-violet-600 dark:text-violet-300" },
                   ] as { key: FiltroTomas; label: string; icon: string; activeText: string }[]).map((f) => (
                     <button
                       key={f.key}
@@ -221,7 +221,7 @@ export default function RegistroSociosPage() {
                         }`}
                     >
                       <span className="material-symbols-outlined text-[13px]">{f.icon}</span>
-                      <span className="hidden min-[480px]:inline">{f.label}</span>
+                      <span className="hidden xl:inline">{f.label}</span>
                     </button>
                   ))}
                 </div>
