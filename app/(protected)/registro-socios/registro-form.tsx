@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useState } from "react";
+import { useActionState, useCallback, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { registrarSocio, verificarCurp, verificarRfc, verificarEmail } from "./actions";
 import { registroSocioSchema } from "./schema";
@@ -198,6 +198,7 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
   const [longitud, setLongitud] = useState<number | null>(null);
   const [geocodedPosition, setGeocodedPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [geocoding, setGeocoding] = useState(false);
+  const geocodeDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const allErrors = { ...fieldErrors, ...state.fieldErrors };
 
@@ -328,31 +329,33 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
 
   const SUFIJO_DOMICILIO = ", Cazadero, San Juan del Río, Qro. 76838";
 
-  const SUFIJO_DOMICILIO = ", Cazadero, San Juan del Río, Qro. 76838";
+  // Geocoding debounced — se dispara mientras el usuario escribe (700ms)
+  const handleCalleChange = (calle: string) => {
+    setCalleInput(calle);
+    if (geocodeDebounce.current) clearTimeout(geocodeDebounce.current);
+    if (calle.trim().length < 3) return;
+    geocodeDebounce.current = setTimeout(async () => {
+      const domicilioCompleto = calle.trim() + SUFIJO_DOMICILIO;
+      setGeocoding(true);
+      try {
+        const geocoder = new google.maps.Geocoder();
+        const result = await geocoder.geocode({ address: domicilioCompleto });
+        if (result.results.length > 0) {
+          const loc = result.results[0].geometry.location;
+          const lat = loc.lat();
+          const lng = loc.lng();
+          setLatitud(lat);
+          setLongitud(lng);
+          setGeocodedPosition({ lat, lng });
+        }
+      } catch { /* silent — usuario puede usar el mapa */ }
+      finally { setGeocoding(false); }
+    }, 700);
+  };
 
-  const handleCalleBlur = async (calle: string) => {
-    const calleClean = calle.trim();
-    const domicilioCompleto = calleClean + SUFIJO_DOMICILIO;
-    validateField("domicilio", domicilioCompleto);
-    if (calleClean.length < 3) return;
-
-    setGeocoding(true);
-    try {
-      const geocoder = new google.maps.Geocoder();
-      const result = await geocoder.geocode({ address: domicilioCompleto });
-      if (result.results.length > 0) {
-        const location = result.results[0].geometry.location;
-        const lat = location.lat();
-        const lng = location.lng();
-        setLatitud(lat);
-        setLongitud(lng);
-        setGeocodedPosition({ lat, lng });
-      }
-    } catch {
-      // Geocoding failed silently — user can still click the map
-    } finally {
-      setGeocoding(false);
-    }
+  // Validación al salir del campo
+  const handleCalleBlur = (calle: string) => {
+    validateField("domicilio", calle.trim() + SUFIJO_DOMICILIO);
   };
 
   const handleLocationSelect = useCallback((lat: number, lng: number) => {
@@ -511,7 +514,7 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
             type="text"
             id="domicilio"
             value={calleInput}
-            onChange={(e) => setCalleInput(e.target.value)}
+            onChange={(e) => handleCalleChange(e.target.value)}
             onBlur={(e) => handleCalleBlur(e.target.value)}
             placeholder="Ej. Los Basurto #6"
             required

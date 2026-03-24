@@ -5,18 +5,14 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-const ITEM_H = 40; // px per item
-const PAD    = 2;  // items above/below selected (visible count = PAD*2 + 1 = 5)
+const ITEM_H = 44;
+const PAD    = 2; // items above/below (visible = PAD*2+1 = 5)
 
-const MES_LABELS = [
-  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
-  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
-];
+const MES_LABELS_SHORT = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+const MES_LABELS_FULL  = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function diasEnMes(y: number, m: number): number {
-  return new Date(y, m, 0).getDate(); // m is 1-indexed
-}
+function diasEnMes(y: number, m: number): number { return new Date(y, m, 0).getDate(); }
 
 function parseISO(iso: string): { d: number; m: number; y: number } | null {
   if (!iso || iso.length < 10) return null;
@@ -41,17 +37,19 @@ function range(from: number, to: number): number[] {
 
 // ── SpinnerColumn ─────────────────────────────────────────────────────────────
 interface ColProps {
-  items:     number[];
-  selected:  number;
-  onSelect:  (val: number) => void;
-  format?:   (v: number) => string;
+  items:    number[];
+  selected: number;
+  onSelect: (val: number) => void;
+  format?:  (v: number) => string;
   disabled?: boolean;
+  /** Background color for fade gradients (matches popup bg) */
+  fadeBg: string;
 }
 
-function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps) {
-  const ref          = useRef<HTMLDivElement>(null);
-  const debounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const userScroll   = useRef(false);
+function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg }: ColProps) {
+  const ref         = useRef<HTMLDivElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userScroll  = useRef(false);
 
   const scrollToIdx = useCallback((idx: number, behavior: ScrollBehavior = "smooth") => {
     ref.current?.scrollTo({ top: idx * ITEM_H, behavior });
@@ -64,7 +62,7 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Smooth scroll when selected changes from outside (e.g. CURP fill)
+  // Scroll when external value changes (CURP fill, etc.)
   useEffect(() => {
     if (userScroll.current) return;
     const idx = items.indexOf(selected);
@@ -80,7 +78,6 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps
       if (!el) return;
       const idx     = Math.round(el.scrollTop / ITEM_H);
       const clamped = Math.max(0, Math.min(idx, items.length - 1));
-      // Snap to exact position
       scrollToIdx(clamped, "smooth");
       if (items[clamped] !== selected) onSelect(items[clamped]);
     }, 100);
@@ -90,13 +87,16 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps
 
   return (
     <div className="relative flex-1">
-      {/* Centre highlight */}
+      {/* Selection highlight — brand gradient tint with ring */}
       <div
-        className="pointer-events-none absolute inset-x-1 z-10 rounded-lg bg-slate-100 dark:bg-white/[0.07]"
+        className="pointer-events-none absolute inset-x-0 z-10 rounded-xl
+          bg-gradient-to-r from-[#0A4F6F]/[0.08] to-[#1592AB]/[0.12]
+          dark:from-[#1592AB]/[0.12] dark:to-[#0A4F6F]/[0.08]
+          ring-1 ring-inset ring-[#0C6D8C]/20 dark:ring-[#1592AB]/20"
         style={{ top: PAD * ITEM_H, height: ITEM_H }}
       />
 
-      {/* Scroll container */}
+      {/* Scrollable drum */}
       <div
         ref={ref}
         onScroll={disabled ? undefined : handleScroll}
@@ -108,49 +108,38 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps
         } as React.CSSProperties}
         className="[&::-webkit-scrollbar]:hidden"
       >
-        {/* Top spacer */}
         <div style={{ height: PAD * ITEM_H }} />
-
         {items.map((val) => (
           <div
             key={val}
             onClick={() => {
               if (disabled) return;
-              const idx = items.indexOf(val);
-              scrollToIdx(idx, "smooth");
+              scrollToIdx(items.indexOf(val), "smooth");
               onSelect(val);
             }}
             style={{ height: ITEM_H, scrollSnapAlign: "start" }}
             className={cn(
-              "flex items-center justify-center text-sm cursor-pointer select-none transition-colors",
+              "relative z-20 flex items-center justify-center text-sm cursor-pointer select-none transition-all",
               val === selected
-                ? "font-bold text-slate-900 dark:text-slate-50 z-20 relative"
-                : "font-normal text-slate-400 dark:text-slate-500"
+                ? "font-bold text-[#0C6D8C] dark:text-[#5bc8e8]"
+                : "font-normal text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
             )}
           >
             {fmt(val)}
           </div>
         ))}
-
-        {/* Bottom spacer */}
         <div style={{ height: PAD * ITEM_H }} />
       </div>
 
-      {/* Top fade overlay */}
+      {/* Top fade */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 z-20"
-        style={{
-          height: PAD * ITEM_H,
-          background: "linear-gradient(to bottom, var(--dp-fade) 0%, transparent 100%)",
-        }}
+        style={{ height: PAD * ITEM_H, background: `linear-gradient(to bottom, ${fadeBg} 0%, transparent 100%)` }}
       />
-      {/* Bottom fade overlay */}
+      {/* Bottom fade */}
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 z-20"
-        style={{
-          height: PAD * ITEM_H,
-          background: "linear-gradient(to top, var(--dp-fade) 0%, transparent 100%)",
-        }}
+        style={{ height: PAD * ITEM_H, background: `linear-gradient(to top, ${fadeBg} 0%, transparent 100%)` }}
       />
     </div>
   );
@@ -191,33 +180,41 @@ export function DatePicker({
   maxDate,
   minYear = 1900,
 }: DatePickerProps) {
-  const isControlled  = value !== undefined;
+  const isControlled = value !== undefined;
   const [internal, setInternal] = useState<string>(defaultValue ?? "");
-  const currentISO    = isControlled ? (value ?? "") : internal;
+  const currentISO   = isControlled ? (value ?? "") : internal;
+  const parsed       = parseISO(currentISO);
 
-  const parsed        = parseISO(currentISO);
-  const today         = new Date();
-  const maxParsed     = parseISO(maxDate ?? "");
-  const maxYearVal    = maxParsed?.y ?? today.getFullYear();
-  const minYearVal    = parseISO(minDate ?? "")?.y ?? minYear;
+  const today      = new Date();
+  const maxParsed  = parseISO(maxDate ?? "");
+  const maxYearVal = maxParsed?.y ?? today.getFullYear();
+  const minYearVal = parseISO(minDate ?? "")?.y ?? minYear;
 
-  // Spinner state — initialize from parsed value or sensible defaults
-  const initYear  = parsed?.y ?? today.getFullYear() - 30;
+  const initYear  = parsed?.y ?? today.getFullYear() - 25;
   const initMonth = parsed?.m ?? today.getMonth() + 1;
   const initDay   = parsed?.d ?? 1;
 
   const [selYear,  setSelYear]  = useState(initYear);
   const [selMonth, setSelMonth] = useState(initMonth);
   const [selDay,   setSelDay]   = useState(initDay);
-
-  const [open,    setOpen]    = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const [open,     setOpen]     = useState(false);
+  const [mounted,  setMounted]  = useState(false);
   const [popStyle, setPopStyle] = useState<React.CSSProperties>({});
+  const [isDark,   setIsDark]   = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { setMounted(true); }, []);
 
-  // Sync spinner state when controlled value changes externally
+  // Track dark mode for fade gradient colour
+  useEffect(() => {
+    const check = () => setIsDark(document.documentElement.classList.contains("dark"));
+    check();
+    const obs = new MutationObserver(check);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+
+  // Sync spinner when controlled value changes externally
   useEffect(() => {
     if (!open && parsed) {
       setSelYear(parsed.y);
@@ -227,7 +224,7 @@ export function DatePicker({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  // Clamp day when month/year change (e.g. Feb 31 → Feb 28)
+  // Clamp day when month/year changes
   const maxDay = diasEnMes(selYear, selMonth);
   useEffect(() => {
     if (selDay > maxDay) setSelDay(maxDay);
@@ -237,28 +234,27 @@ export function DatePicker({
   const months = range(1, 12);
   const days   = range(1, maxDay);
 
-  // ── Open / close ────────────────────────────────────────────────────────────
+  // Popup fade bg colour depending on theme
+  const fadeBg = isDark ? "#131c2e" : "#ffffff";
+
+  // ── Open / close ─────────────────────────────────────────────────────────────
   function openSpinner() {
     if (disabled) return;
     if (triggerRef.current) {
       const rect       = triggerRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
-      const showAbove  = spaceBelow < 300;
+      const showAbove  = spaceBelow < 340;
       setPopStyle({
         position: "fixed",
-        left:  rect.left,
-        width: Math.max(rect.width, 280),
+        left:  Math.min(rect.left, window.innerWidth - 300 - 8),
+        width: Math.max(rect.width, 300),
         zIndex: 9999,
         ...(showAbove
           ? { bottom: window.innerHeight - rect.top + 6 }
           : { top:    rect.bottom + 6 }),
       });
     }
-    if (parsed) {
-      setSelYear(parsed.y);
-      setSelMonth(parsed.m);
-      setSelDay(parsed.d);
-    }
+    if (parsed) { setSelYear(parsed.y); setSelMonth(parsed.m); setSelDay(parsed.d); }
     setOpen(true);
   }
 
@@ -270,100 +266,105 @@ export function DatePicker({
     onBlur?.();
   }
 
-  function closeWithoutChange() {
-    setOpen(false);
-    onBlur?.();
-  }
+  function close() { setOpen(false); onBlur?.(); }
 
   // ── Popover ──────────────────────────────────────────────────────────────────
-  const popover = open && mounted
-    ? createPortal(
-        <>
-          {/* Backdrop */}
-          <div
-            className="fixed inset-0"
-            style={{ zIndex: 9998 }}
-            onMouseDown={closeWithoutChange}
-          />
+  const popover = open && mounted ? createPortal(
+    <>
+      {/* Backdrop */}
+      <div className="fixed inset-0" style={{ zIndex: 9998 }} onMouseDown={close} />
 
-          {/* Spinner popup */}
-          <div
-            style={{
-              ...popStyle,
-              // CSS var for the fade gradient colour
-              "--dp-fade": "white",
-            } as React.CSSProperties}
-            className="rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#1a2332] [--dp-fade:white] dark:[--dp-fade:#1a2332]"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-white/5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Selecciona la fecha
+      {/* Popup card */}
+      <div
+        style={popStyle}
+        className="rounded-2xl overflow-hidden
+          bg-white dark:bg-[#131c2e]
+          border border-slate-200 dark:border-white/[0.08]
+          shadow-[0_20px_50px_rgba(0,0,0,0.15)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {/* Accent bar */}
+        <div className="h-0.5 bg-gradient-to-r from-[#0A4F6F] via-[#0C6D8C] to-[#1592AB]" />
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 dark:border-white/[0.06]">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg
+              bg-gradient-to-br from-[#0A4F6F]/10 to-[#1592AB]/20
+              dark:from-[#1592AB]/20 dark:to-[#0A4F6F]/10
+              ring-1 ring-[#0C6D8C]/20 dark:ring-[#1592AB]/20"
+            >
+              <span className="material-symbols-outlined text-[16px] text-[#0C6D8C] dark:text-[#5bc8e8]">
+                edit_calendar
               </span>
-              <button
-                type="button"
-                onClick={confirm}
-                className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-bold text-white hover:bg-cyan-600 transition-colors"
-              >
-                Confirmar
-              </button>
             </div>
-
-            {/* Column labels */}
-            <div className="flex gap-1 px-3 pt-3 pb-1 text-center">
-              <p className="flex-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Día</p>
-              <p className="flex-[2] text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Mes</p>
-              <p className="flex-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Año</p>
-            </div>
-
-            {/* Divider line top */}
-            <div className="relative mx-3">
-              <div className="absolute inset-x-0 z-30 h-px bg-slate-200 dark:bg-white/10"
-                style={{ top: PAD * ITEM_H }} />
-              <div className="absolute inset-x-0 z-30 h-px bg-slate-200 dark:bg-white/10"
-                style={{ top: (PAD + 1) * ITEM_H }} />
-
-              {/* Three columns */}
-              <div className="flex gap-1 pb-3">
-                <SpinnerColumn
-                  items={days}
-                  selected={selDay}
-                  onSelect={setSelDay}
-                  disabled={disabled}
-                />
-                <SpinnerColumn
-                  items={months}
-                  selected={selMonth}
-                  onSelect={setSelMonth}
-                  format={(v) => MES_LABELS[v - 1]}
-                  disabled={disabled}
-                />
-                <SpinnerColumn
-                  items={years}
-                  selected={selYear}
-                  onSelect={setSelYear}
-                  format={(v) => String(v)}
-                  disabled={disabled}
-                />
-              </div>
+            <div>
+              <p className="text-[13px] font-semibold text-slate-900 dark:text-white leading-tight">
+                Seleccionar fecha
+              </p>
+              {parsed && (
+                <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                  {displayFecha(selDay, selMonth, selYear)}
+                </p>
+              )}
             </div>
           </div>
-        </>,
-        document.body,
-      )
-    : null;
+          <button
+            type="button"
+            onClick={close}
+            className="flex h-7 w-7 items-center justify-center rounded-lg
+              text-slate-400 hover:bg-slate-100 hover:text-slate-600
+              dark:hover:bg-white/[0.08] dark:hover:text-white transition-colors"
+          >
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
 
-  // ── Trigger ──────────────────────────────────────────────────────────────────
-  const displayValue = parsed
-    ? displayFecha(parsed.d, parsed.m, parsed.y)
-    : null;
+        {/* Column labels */}
+        <div className="flex gap-1 px-4 pt-3">
+          <p className="flex-1 text-center text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">Día</p>
+          <p className="flex-[2] text-center text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">Mes</p>
+          <p className="flex-1 text-center text-[10px] font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500">Año</p>
+        </div>
 
+        {/* Divider lines flanking the selected row */}
+        <div className="relative mx-4">
+          <div className="absolute inset-x-0 z-30 h-px bg-slate-100 dark:bg-white/[0.06]"
+            style={{ top: PAD * ITEM_H }} />
+          <div className="absolute inset-x-0 z-30 h-px bg-slate-100 dark:bg-white/[0.06]"
+            style={{ top: (PAD + 1) * ITEM_H }} />
+
+          <div className="flex gap-1 py-2">
+            <SpinnerColumn items={days}   selected={selDay}   onSelect={setSelDay}   disabled={disabled} fadeBg={fadeBg} />
+            <SpinnerColumn items={months} selected={selMonth} onSelect={setSelMonth} format={(v) => MES_LABELS_SHORT[v - 1]} disabled={disabled} fadeBg={fadeBg} />
+            <SpinnerColumn items={years}  selected={selYear}  onSelect={setSelYear}  format={String} disabled={disabled} fadeBg={fadeBg} />
+          </div>
+        </div>
+
+        {/* Footer with confirm */}
+        <div className="border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/70 dark:bg-white/[0.02] px-4 py-3">
+          <button
+            type="button"
+            onClick={confirm}
+            className="w-full rounded-xl py-2 text-sm font-semibold text-white transition-all
+              bg-gradient-to-r from-[#0A4F6F] via-[#0C6D8C] to-[#1592AB]
+              hover:from-[#083d56] hover:via-[#0a5a75] hover:to-[#127a92]
+              shadow-sm shadow-[#0C6D8C]/20 active:scale-[0.98]"
+          >
+            Confirmar fecha
+          </button>
+        </div>
+      </div>
+    </>,
+    document.body,
+  ) : null;
+
+  // ── Trigger button ────────────────────────────────────────────────────────────
   return (
     <div className={cn("relative", className)}>
-      {name && (
-        <input type="hidden" name={name} value={currentISO} required={required} />
-      )}
+      {name && <input type="hidden" name={name} value={currentISO} required={required} />}
 
       <button
         ref={triggerRef}
@@ -372,25 +373,41 @@ export function DatePicker({
         disabled={disabled}
         onClick={openSpinner}
         className={cn(
-          "flex h-10 w-full items-center justify-between rounded-lg border px-3 py-2 text-sm text-left",
-          "border-slate-200 bg-white text-slate-800",
-          "dark:border-white/10 dark:bg-[var(--panel-bg)] dark:text-slate-200",
+          "flex h-10 w-full items-center justify-between rounded-lg border px-3 py-2 text-sm text-left transition-colors",
+          "bg-white dark:bg-[var(--panel-bg)]",
           "hover:border-slate-300 dark:hover:border-white/20",
-          "focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/30",
-          "disabled:cursor-not-allowed disabled:opacity-50 transition-colors",
-          error && "border-red-400 focus:border-red-400 focus:ring-red-400/30",
-          open  && "border-cyan-400 ring-1 ring-cyan-400/30",
+          "focus:outline-none",
+          "disabled:cursor-not-allowed disabled:opacity-50",
+          error
+            ? "border-red-400 focus:border-red-400 focus:ring-1 focus:ring-red-400/30"
+            : open
+            ? "border-[#0C6D8C] ring-1 ring-[#0C6D8C]/30 dark:border-[#1592AB] dark:ring-[#1592AB]/20"
+            : parsed
+            ? "border-[#0C6D8C]/40 dark:border-[#1592AB]/30"
+            : "border-slate-200 dark:border-white/10",
         )}
       >
-        <span className={displayValue
+        <span className={parsed
           ? "text-slate-800 dark:text-slate-200"
           : "text-slate-400 dark:text-slate-500"}
         >
-          {displayValue ?? placeholder}
+          {parsed
+            ? displayFecha(parsed.d, parsed.m, parsed.y)
+            : placeholder}
         </span>
-        <span className="material-symbols-outlined text-[18px] text-slate-400 dark:text-slate-500 shrink-0 ml-2">
-          edit_calendar
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0 ml-2">
+          {parsed && (
+            <span className="text-[10px] font-semibold text-[#0C6D8C] dark:text-[#5bc8e8]">
+              {MES_LABELS_SHORT[parsed.m - 1]} {parsed.y}
+            </span>
+          )}
+          <span className={cn(
+            "material-symbols-outlined text-[18px] transition-colors",
+            parsed ? "text-[#0C6D8C] dark:text-[#5bc8e8]" : "text-slate-400 dark:text-slate-500"
+          )}>
+            edit_calendar
+          </span>
+        </div>
       </button>
 
       {popover}
