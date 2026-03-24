@@ -239,13 +239,30 @@ export async function registrarSocio(
 
     const authUserId = authData.user.id;
 
-    // 3. Operaciones en paralelo: roles, datos, vincular citizen con auth
-    const [rolesResult, socioDataResult, , userRolesResult] = await Promise.all([
-      supabase.from("citizen_roles").insert({
-        citizen_id: citizenId,
-        rol_id: 3,
-        vigente: true,
-      }),
+    // 3. Asignar rol ciudadano en citizen_roles
+    const { error: rolesError } = await supabase.from("citizen_roles").insert({
+      citizen_id: citizenId,
+      rol_id: 3,
+      vigente: true,
+    });
+    if (rolesError) {
+      console.error("[registro] citizen_roles error:", rolesError.message);
+      return { success: false, error: `Error al asignar rol: ${rolesError.message}` };
+    }
+
+    // 4. Guardar user_roles con el UID de auth.users (NO citizenId)
+    const { error: userRolesError } = await adminClient.from("user_roles").insert({
+      user_id: authUserId,
+      role: "ciudadano",
+    });
+    if (userRolesError) {
+      console.error("[registro] user_roles error:", userRolesError.message, "authUserId:", authUserId);
+      return { success: false, error: `Error al registrar acceso: ${userRolesError.message}` };
+    }
+
+    // 5. Vincular auth_user_id en citizens + guardar datos socio (paralelo)
+    const [updateResult, socioDataResult] = await Promise.all([
+      supabase.from("citizens").update({ auth_user_id: authUserId }).eq("id", citizenId),
       supabase.from("hydra_socio_data").insert({
         citizen_id: citizenId,
         rfc: rfc || null,
@@ -258,32 +275,24 @@ export async function registrarSocio(
         ocupacion: ocupacion || null,
         estado_civil: estado_civil || null,
       }),
-      // Vincular auth_user_id en citizens
-      supabase.from("citizens").update({ auth_user_id: authUserId }).eq("id", citizenId),
-      // user_roles con el UID de auth
-      adminClient.from("user_roles").insert({
-        user_id: authUserId,
-        role: "ciudadano",
-      }),
     ]);
 
-    if (rolesResult.error) {
-      return { success: false, error: `Error al asignar rol: ${rolesResult.error.message}` };
+    if (updateResult.error) {
+      console.error("[registro] citizens update auth_user_id error:", updateResult.error.message);
     }
-
     if (socioDataResult.error) {
+      console.error("[registro] hydra_socio_data error:", socioDataResult.error.message);
       return { success: false, error: `Error al guardar datos de socio: ${socioDataResult.error.message}` };
     }
 
-    if (userRolesResult.error) {
-      return { success: false, error: `Error al registrar user_roles: ${userRolesResult.error.message}` };
-    }
-
-    // 4. Marcar contraseña como temporal en profiles
-    await adminClient.from("profiles").upsert({
+    // 6. Marcar contraseña como temporal en profiles
+    const { error: profilesError } = await adminClient.from("profiles").upsert({
       id: authUserId,
       password_temp: true,
     });
+    if (profilesError) {
+      console.error("[registro] profiles upsert error:", profilesError.message);
+    }
 
     return {
       success: true,
