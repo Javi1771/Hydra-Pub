@@ -33,7 +33,9 @@ export const registroSocioSchema = z.object({
     .max(300, "El domicilio no puede exceder 300 caracteres."),
   telefono: z
     .string()
-    .regex(PHONE_REGEX, "El teléfono debe tener exactamente 10 dígitos."),
+    .regex(PHONE_REGEX, "El teléfono debe tener exactamente 10 dígitos.")
+    .or(z.literal(""))
+    .optional(),
   email: z
     .string()
     .email("El formato del email no es válido.")

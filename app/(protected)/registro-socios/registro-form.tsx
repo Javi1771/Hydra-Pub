@@ -193,6 +193,7 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
   const [emailStatus, setEmailStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [emailMessage, setEmailMessage] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
+  const [fechaFromCurp, setFechaFromCurp] = useState(false);
   const [calleInput, setCalleInput] = useState("");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
@@ -253,7 +254,10 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
     const fechaExtraida = fechaDeCurp(value);
     if (fechaExtraida) {
       setFechaNacimiento(fechaExtraida);
+      setFechaFromCurp(true);
       validateField("fecha_nacimiento", fechaExtraida);
+    } else {
+      setFechaFromCurp(false);
     }
 
     setCurpStatus("checking");
@@ -485,13 +489,20 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
             <FieldError errors={allErrors.curp} />
           </div>
           <div>
-            <label htmlFor="fecha_nacimiento" className={labelClass}>
-              Fecha de nacimiento <span className="text-red-500">*</span>
+            <label htmlFor="fecha_nacimiento" className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              <span>Fecha de nacimiento <span className="text-red-500">*</span></span>
+              {fechaFromCurp && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#0C6D8C]/10 dark:bg-[#1592AB]/15 px-2 py-0.5 text-[10px] font-semibold text-[#0C6D8C] dark:text-[#5bc8e8] ring-1 ring-[#0C6D8C]/20 dark:ring-[#1592AB]/20">
+                  <span className="material-symbols-outlined text-[12px]">lock</span>
+                  Extraída del CURP
+                </span>
+              )}
             </label>
             <DatePicker
               id="fecha_nacimiento"
               name="fecha_nacimiento"
               required
+              disabled={fechaFromCurp}
               value={fechaNacimiento}
               maxDate={new Date().toISOString().split("T")[0]}
               minYear={1920}
@@ -570,14 +581,14 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="telefono" className={labelClass}>
-              Teléfono (10 dígitos) <span className="text-red-500">*</span>
+              Teléfono (10 dígitos){" "}
+              <span className="text-slate-400 text-xs font-normal">(opcional)</span>
             </label>
             <input
               type="tel"
               id="telefono"
               name="telefono"
               placeholder="Ej. 5512345678"
-              required
               maxLength={10}
               onBlur={handleBlur}
               className={getInputClass("telefono")}

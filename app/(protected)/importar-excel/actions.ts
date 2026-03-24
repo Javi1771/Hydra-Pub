@@ -15,7 +15,7 @@ export interface CiudadanoImportar {
   curp: string;
   fechaNacimiento: string;
   domicilio: string;
-  telefono: string;
+  telefono?: string;
   email: string;
   rfc: string;
   ocupacion: string;
@@ -197,7 +197,7 @@ export async function importarDesdeExcel(
           curp: ciudadano.curp ? ciudadano.curp.toUpperCase() : null,
           fecha_nacimiento: ciudadano.fechaNacimiento || null,
           domicilio: ciudadano.domicilio || null,
-          telefono: ciudadano.telefono || null,
+          telefono: ciudadano.telefono?.trim() || null,
           email: ciudadano.email || null,
           fuente: "EXCEL",
           photo_url: "",

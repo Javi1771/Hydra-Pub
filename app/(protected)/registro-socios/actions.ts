@@ -209,7 +209,7 @@ export async function registrarSocio(
         curp,
         fecha_nacimiento,
         domicilio,
-        telefono,
+        telefono: telefono || null,
         email: email || null,
         fuente: "HYDRA",
         photo_url: "",
