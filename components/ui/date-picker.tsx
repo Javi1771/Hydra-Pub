@@ -1,71 +1,180 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
-// ─── Constants ─────────────────────────────────────────────────────────────────
+// ── Constants ─────────────────────────────────────────────────────────────────
+const ITEM_H = 40; // px per item
+const PAD    = 2;  // items above/below selected (visible count = PAD*2 + 1 = 5)
 
-const DIAS_SEMANA = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
-const MESES = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+const MES_LABELS = [
+  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
 ];
 
-// ─── Helpers ───────────────────────────────────────────────────────────────────
-
-function parseISO(iso: string): Date | null {
-  if (!iso) return null;
-  const parts = iso.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(isNaN)) return null;
-  return new Date(parts[0], parts[1] - 1, parts[2]);
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function diasEnMes(y: number, m: number): number {
+  return new Date(y, m, 0).getDate(); // m is 1-indexed
 }
 
-function toISO(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function parseISO(iso: string): { d: number; m: number; y: number } | null {
+  if (!iso || iso.length < 10) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d || isNaN(y) || isNaN(m) || isNaN(d)) return null;
+  return { d, m, y };
 }
 
-function displayDate(d: Date): string {
-  return d.toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
+function buildISO(d: number, m: number, y: number): string {
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+function displayFecha(d: number, m: number, y: number): string {
+  return new Date(y, m - 1, d).toLocaleDateString("es-MX", {
+    day: "2-digit", month: "short", year: "numeric",
   });
 }
 
-// ─── Props ─────────────────────────────────────────────────────────────────────
-
-export interface DatePickerProps {
-  /** ISO YYYY-MM-DD — controlled mode */
-  value?: string;
-  /** ISO YYYY-MM-DD — uncontrolled initial value */
-  defaultValue?: string;
-  /** Called with ISO string when a date is selected */
-  onChange?: (iso: string) => void;
-  /** Adds a hidden <input> for native form submissions */
-  name?: string;
-  /** Applied to the visible trigger button (for <label htmlFor>) */
-  id?: string;
-  required?: boolean;
-  disabled?: boolean;
-  placeholder?: string;
-  className?: string;
-  /** Called when calendar closes (blur equivalent) */
-  onBlur?: () => void;
-  error?: string;
-  /** Earliest selectable date (ISO). Default: 1900-01-01 */
-  minDate?: string;
-  /** Latest selectable date (ISO). Default: today */
-  maxDate?: string;
-  /** Earliest year for the year dropdown. Default: 1900 */
-  minYear?: number;
+function range(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
 }
 
-// ─── Component ─────────────────────────────────────────────────────────────────
+// ── SpinnerColumn ─────────────────────────────────────────────────────────────
+interface ColProps {
+  items:     number[];
+  selected:  number;
+  onSelect:  (val: number) => void;
+  format?:   (v: number) => string;
+  disabled?: boolean;
+}
 
+function SpinnerColumn({ items, selected, onSelect, format, disabled }: ColProps) {
+  const ref          = useRef<HTMLDivElement>(null);
+  const debounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userScroll   = useRef(false);
+
+  const scrollToIdx = useCallback((idx: number, behavior: ScrollBehavior = "smooth") => {
+    ref.current?.scrollTo({ top: idx * ITEM_H, behavior });
+  }, []);
+
+  // Instant scroll on mount
+  useEffect(() => {
+    const idx = items.indexOf(selected);
+    if (idx >= 0) scrollToIdx(idx, "instant" as ScrollBehavior);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Smooth scroll when selected changes from outside (e.g. CURP fill)
+  useEffect(() => {
+    if (userScroll.current) return;
+    const idx = items.indexOf(selected);
+    if (idx >= 0) scrollToIdx(idx, "smooth");
+  }, [selected, items, scrollToIdx]);
+
+  const handleScroll = useCallback(() => {
+    userScroll.current = true;
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      userScroll.current = false;
+      const el = ref.current;
+      if (!el) return;
+      const idx     = Math.round(el.scrollTop / ITEM_H);
+      const clamped = Math.max(0, Math.min(idx, items.length - 1));
+      // Snap to exact position
+      scrollToIdx(clamped, "smooth");
+      if (items[clamped] !== selected) onSelect(items[clamped]);
+    }, 100);
+  }, [items, selected, onSelect, scrollToIdx]);
+
+  const fmt = format ?? ((v: number) => String(v).padStart(2, "0"));
+
+  return (
+    <div className="relative flex-1">
+      {/* Centre highlight */}
+      <div
+        className="pointer-events-none absolute inset-x-1 z-10 rounded-lg bg-slate-100 dark:bg-white/[0.07]"
+        style={{ top: PAD * ITEM_H, height: ITEM_H }}
+      />
+
+      {/* Scroll container */}
+      <div
+        ref={ref}
+        onScroll={disabled ? undefined : handleScroll}
+        style={{
+          height: (PAD * 2 + 1) * ITEM_H,
+          overflowY: disabled ? "hidden" : "scroll",
+          scrollSnapType: "y mandatory",
+          scrollbarWidth: "none",
+        } as React.CSSProperties}
+        className="[&::-webkit-scrollbar]:hidden"
+      >
+        {/* Top spacer */}
+        <div style={{ height: PAD * ITEM_H }} />
+
+        {items.map((val) => (
+          <div
+            key={val}
+            onClick={() => {
+              if (disabled) return;
+              const idx = items.indexOf(val);
+              scrollToIdx(idx, "smooth");
+              onSelect(val);
+            }}
+            style={{ height: ITEM_H, scrollSnapAlign: "start" }}
+            className={cn(
+              "flex items-center justify-center text-sm cursor-pointer select-none transition-colors",
+              val === selected
+                ? "font-bold text-slate-900 dark:text-slate-50 z-20 relative"
+                : "font-normal text-slate-400 dark:text-slate-500"
+            )}
+          >
+            {fmt(val)}
+          </div>
+        ))}
+
+        {/* Bottom spacer */}
+        <div style={{ height: PAD * ITEM_H }} />
+      </div>
+
+      {/* Top fade overlay */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-20"
+        style={{
+          height: PAD * ITEM_H,
+          background: "linear-gradient(to bottom, var(--dp-fade) 0%, transparent 100%)",
+        }}
+      />
+      {/* Bottom fade overlay */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20"
+        style={{
+          height: PAD * ITEM_H,
+          background: "linear-gradient(to top, var(--dp-fade) 0%, transparent 100%)",
+        }}
+      />
+    </div>
+  );
+}
+
+// ── Props ─────────────────────────────────────────────────────────────────────
+export interface DatePickerProps {
+  value?:        string;
+  defaultValue?: string;
+  onChange?:     (iso: string) => void;
+  name?:         string;
+  id?:           string;
+  required?:     boolean;
+  disabled?:     boolean;
+  placeholder?:  string;
+  className?:    string;
+  onBlur?:       () => void;
+  error?:        string;
+  minDate?:      string;
+  maxDate?:      string;
+  minYear?:      number;
+}
+
+// ── DatePicker ────────────────────────────────────────────────────────────────
 export function DatePicker({
   value,
   defaultValue,
@@ -82,236 +191,186 @@ export function DatePicker({
   maxDate,
   minYear = 1900,
 }: DatePickerProps) {
-  const isControlled = value !== undefined;
-  const [internalValue, setInternalValue] = useState<string>(defaultValue ?? "");
-  const currentISO = isControlled ? (value ?? "") : internalValue;
+  const isControlled  = value !== undefined;
+  const [internal, setInternal] = useState<string>(defaultValue ?? "");
+  const currentISO    = isControlled ? (value ?? "") : internal;
 
-  const parsed     = parseISO(currentISO);
-  const today      = new Date();
-  const maxParsed  = parseISO(maxDate ?? "") ?? new Date(today.getFullYear() + 10, 11, 31);
-  const minParsed  = parseISO(minDate ?? "") ?? new Date(minYear, 0, 1);
-  const maxYearVal = maxParsed.getFullYear();
+  const parsed        = parseISO(currentISO);
+  const today         = new Date();
+  const maxParsed     = parseISO(maxDate ?? "");
+  const maxYearVal    = maxParsed?.y ?? today.getFullYear();
+  const minYearVal    = parseISO(minDate ?? "")?.y ?? minYear;
 
-  const [open, setOpen] = useState(false);
+  // Spinner state — initialize from parsed value or sensible defaults
+  const initYear  = parsed?.y ?? today.getFullYear() - 30;
+  const initMonth = parsed?.m ?? today.getMonth() + 1;
+  const initDay   = parsed?.d ?? 1;
+
+  const [selYear,  setSelYear]  = useState(initYear);
+  const [selMonth, setSelMonth] = useState(initMonth);
+  const [selDay,   setSelDay]   = useState(initDay);
+
+  const [open,    setOpen]    = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
-  const [viewYear, setViewYear]   = useState(parsed?.getFullYear() ?? today.getFullYear());
-  const [viewMonth, setViewMonth] = useState(parsed?.getMonth()    ?? today.getMonth());
+  const [popStyle, setPopStyle] = useState<React.CSSProperties>({});
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  // Mount guard for SSR-safe portal
   useEffect(() => { setMounted(true); }, []);
 
-  function openCalendar() {
+  // Sync spinner state when controlled value changes externally
+  useEffect(() => {
+    if (!open && parsed) {
+      setSelYear(parsed.y);
+      setSelMonth(parsed.m);
+      setSelDay(parsed.d);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  // Clamp day when month/year change (e.g. Feb 31 → Feb 28)
+  const maxDay = diasEnMes(selYear, selMonth);
+  useEffect(() => {
+    if (selDay > maxDay) setSelDay(maxDay);
+  }, [selMonth, selYear, selDay, maxDay]);
+
+  const years  = range(minYearVal, maxYearVal).reverse();
+  const months = range(1, 12);
+  const days   = range(1, maxDay);
+
+  // ── Open / close ────────────────────────────────────────────────────────────
+  function openSpinner() {
     if (disabled) return;
     if (triggerRef.current) {
       const rect       = triggerRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom;
-      const showAbove  = spaceBelow < 340;
-      setPopoverStyle({
+      const showAbove  = spaceBelow < 300;
+      setPopStyle({
         position: "fixed",
         left:  rect.left,
-        width: Math.max(rect.width, 300),
+        width: Math.max(rect.width, 280),
         zIndex: 9999,
         ...(showAbove
           ? { bottom: window.innerHeight - rect.top + 6 }
-          : { top: rect.bottom + 6 }),
+          : { top:    rect.bottom + 6 }),
       });
     }
     if (parsed) {
-      setViewYear(parsed.getFullYear());
-      setViewMonth(parsed.getMonth());
+      setSelYear(parsed.y);
+      setSelMonth(parsed.m);
+      setSelDay(parsed.d);
     }
     setOpen(true);
   }
 
-  function closeCalendar() {
+  function confirm() {
+    const iso = buildISO(selDay, selMonth, selYear);
+    if (!isControlled) setInternal(iso);
+    onChange?.(iso);
     setOpen(false);
     onBlur?.();
   }
 
-  // ── Calendar data ──────────────────────────────────────────────────────────
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const firstDay    = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sunday
-
-  function isDayDisabled(day: number): boolean {
-    const d = new Date(viewYear, viewMonth, day);
-    if (d > maxParsed) return true;
-    if (d < minParsed) return true;
-    return false;
+  function closeWithoutChange() {
+    setOpen(false);
+    onBlur?.();
   }
 
-  function handleSelect(day: number) {
-    if (isDayDisabled(day)) return;
-    const date = new Date(viewYear, viewMonth, day);
-    const iso  = toISO(date);
-    if (!isControlled) setInternalValue(iso);
-    onChange?.(iso);
-    closeCalendar();
-  }
-
-  function prevMonth() {
-    if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); }
-    else setViewMonth((m) => m - 1);
-  }
-
-  function nextMonth() {
-    if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
-    else setViewMonth((m) => m + 1);
-  }
-
-  const isToday = (day: number) =>
-    day === today.getDate() &&
-    viewMonth === today.getMonth() &&
-    viewYear === today.getFullYear();
-
-  const isSelected = (day: number) =>
-    parsed !== null &&
-    day === parsed.getDate() &&
-    viewMonth === parsed.getMonth() &&
-    viewYear === parsed.getFullYear();
-
-  // Prevent navigating to months fully outside range
-  const canGoPrev = new Date(viewYear, viewMonth - 1, 1) >= new Date(minParsed.getFullYear(), minParsed.getMonth(), 1);
-  const canGoNext = new Date(viewYear, viewMonth + 1, 1) <= new Date(maxParsed.getFullYear(), maxParsed.getMonth(), 1);
-
-  // Year range for the select dropdown
-  const years = Array.from(
-    { length: maxYearVal - minYear + 1 },
-    (_, i) => maxYearVal - i   // descending: most recent first
-  );
-
-  // ── Popover ────────────────────────────────────────────────────────────────
-  const popoverContent = open && mounted
+  // ── Popover ──────────────────────────────────────────────────────────────────
+  const popover = open && mounted
     ? createPortal(
         <>
-          {/* Invisible overlay to catch outside clicks */}
+          {/* Backdrop */}
           <div
             className="fixed inset-0"
             style={{ zIndex: 9998 }}
-            onMouseDown={closeCalendar}
+            onMouseDown={closeWithoutChange}
           />
-          {/* Calendar card */}
+
+          {/* Spinner popup */}
           <div
-            style={popoverStyle}
-            className="rounded-xl border shadow-2xl border-slate-200 bg-white dark:border-white/10 dark:bg-[#1a2332]"
+            style={{
+              ...popStyle,
+              // CSS var for the fade gradient colour
+              "--dp-fade": "white",
+            } as React.CSSProperties}
+            className="rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#1a2332] [--dp-fade:white] dark:[--dp-fade:#1a2332]"
+            onMouseDown={(e) => e.stopPropagation()}
           >
-            {/* ── Month / Year header with dropdowns ── */}
-            <div
-              className="flex items-center gap-2 px-3 py-2.5 border-b border-slate-100 dark:border-white/5"
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              {/* Prev month */}
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-white/5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Selecciona la fecha
+              </span>
               <button
                 type="button"
-                onClick={prevMonth}
-                disabled={!canGoPrev}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+                onClick={confirm}
+                className="rounded-lg bg-cyan-500 px-3 py-1 text-xs font-bold text-white hover:bg-cyan-600 transition-colors"
               >
-                <span className="material-symbols-outlined text-[18px]">chevron_left</span>
-              </button>
-
-              {/* Month selector */}
-              <select
-                value={viewMonth}
-                onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="flex-1 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a2332] text-sm font-medium text-slate-800 dark:text-white px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-cyan-400"
-              >
-                {MESES.map((m, i) => (
-                  <option key={m} value={i}>{m}</option>
-                ))}
-              </select>
-
-              {/* Year selector */}
-              <select
-                value={viewYear}
-                onChange={(e) => setViewYear(Number(e.target.value))}
-                className="w-24 rounded-md border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1a2332] text-sm font-medium text-slate-800 dark:text-white px-2 py-1 cursor-pointer focus:outline-none focus:ring-1 focus:ring-cyan-400"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </select>
-
-              {/* Next month */}
-              <button
-                type="button"
-                onClick={nextMonth}
-                disabled={!canGoNext}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 text-slate-500 dark:text-slate-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-              >
-                <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                Confirmar
               </button>
             </div>
 
-            {/* Day-of-week headers */}
-            <div className="grid grid-cols-7 px-3 pt-3 pb-1">
-              {DIAS_SEMANA.map((d) => (
-                <div
-                  key={d}
-                  className="text-center text-[11px] font-medium text-slate-400 dark:text-slate-500 py-1"
-                >
-                  {d}
-                </div>
-              ))}
+            {/* Column labels */}
+            <div className="flex gap-1 px-3 pt-3 pb-1 text-center">
+              <p className="flex-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Día</p>
+              <p className="flex-[2] text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Mes</p>
+              <p className="flex-1 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Año</p>
             </div>
 
-            {/* Day grid */}
-            <div className="grid grid-cols-7 px-3 pb-3 gap-y-0.5">
-              {Array.from({ length: firstDay }, (_, i) => (
-                <div key={`e-${i}`} />
-              ))}
-              {Array.from({ length: daysInMonth }, (_, i) => {
-                const day      = i + 1;
-                const selected = isSelected(day);
-                const todayDay = isToday(day);
-                const disabled = isDayDisabled(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={() => handleSelect(day)}
-                    disabled={disabled}
-                    className={cn(
-                      "relative h-8 w-full rounded-lg text-sm font-medium transition-colors",
-                      disabled
-                        ? "text-slate-300 dark:text-slate-600 cursor-not-allowed"
-                        : selected
-                        ? "bg-cyan-500 text-white hover:bg-cyan-600"
-                        : todayDay
-                        ? "text-cyan-500 dark:text-cyan-400 hover:bg-slate-100 dark:hover:bg-white/5"
-                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5",
-                    )}
-                  >
-                    {day}
-                    {todayDay && !selected && !disabled && (
-                      <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-cyan-500" />
-                    )}
-                  </button>
-                );
-              })}
+            {/* Divider line top */}
+            <div className="relative mx-3">
+              <div className="absolute inset-x-0 z-30 h-px bg-slate-200 dark:bg-white/10"
+                style={{ top: PAD * ITEM_H }} />
+              <div className="absolute inset-x-0 z-30 h-px bg-slate-200 dark:bg-white/10"
+                style={{ top: (PAD + 1) * ITEM_H }} />
+
+              {/* Three columns */}
+              <div className="flex gap-1 pb-3">
+                <SpinnerColumn
+                  items={days}
+                  selected={selDay}
+                  onSelect={setSelDay}
+                  disabled={disabled}
+                />
+                <SpinnerColumn
+                  items={months}
+                  selected={selMonth}
+                  onSelect={setSelMonth}
+                  format={(v) => MES_LABELS[v - 1]}
+                  disabled={disabled}
+                />
+                <SpinnerColumn
+                  items={years}
+                  selected={selYear}
+                  onSelect={setSelYear}
+                  format={(v) => String(v)}
+                  disabled={disabled}
+                />
+              </div>
             </div>
           </div>
         </>,
-        document.body
+        document.body,
       )
+    : null;
+
+  // ── Trigger ──────────────────────────────────────────────────────────────────
+  const displayValue = parsed
+    ? displayFecha(parsed.d, parsed.m, parsed.y)
     : null;
 
   return (
     <div className={cn("relative", className)}>
-      {/* Hidden input for form submissions */}
       {name && (
         <input type="hidden" name={name} value={currentISO} required={required} />
       )}
 
-      {/* Trigger button */}
       <button
         ref={triggerRef}
         type="button"
         id={id}
         disabled={disabled}
-        onClick={openCalendar}
+        onClick={openSpinner}
         className={cn(
           "flex h-10 w-full items-center justify-between rounded-lg border px-3 py-2 text-sm text-left",
           "border-slate-200 bg-white text-slate-800",
@@ -323,18 +382,18 @@ export function DatePicker({
           open  && "border-cyan-400 ring-1 ring-cyan-400/30",
         )}
       >
-        <span className={parsed
+        <span className={displayValue
           ? "text-slate-800 dark:text-slate-200"
           : "text-slate-400 dark:text-slate-500"}
         >
-          {parsed ? displayDate(parsed) : placeholder}
+          {displayValue ?? placeholder}
         </span>
         <span className="material-symbols-outlined text-[18px] text-slate-400 dark:text-slate-500 shrink-0 ml-2">
-          calendar_month
+          edit_calendar
         </span>
       </button>
 
-      {popoverContent}
+      {popover}
 
       {error && <p className="mt-1 text-sm text-red-500">{error}</p>}
     </div>

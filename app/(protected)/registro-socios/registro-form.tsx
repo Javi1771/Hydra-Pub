@@ -192,6 +192,7 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
   const [rfcMessage, setRfcMessage] = useState("");
   const [emailStatus, setEmailStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [emailMessage, setEmailMessage] = useState("");
+  const [fechaNacimiento, setFechaNacimiento] = useState("");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
   const [geocodedPosition, setGeocodedPosition] = useState<{ lat: number; lng: number } | null>(null);
@@ -223,6 +224,19 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
     validateField(name, value.trim());
   };
 
+  // Extrae YYYY-MM-DD de la CURP (posiciones 4-9 = YYMMDD)
+  function fechaDeCurp(curp: string): string | null {
+    if (curp.length !== 18) return null;
+    const yy = parseInt(curp.slice(4, 6), 10);
+    const mm = parseInt(curp.slice(6, 8), 10);
+    const dd = parseInt(curp.slice(8, 10), 10);
+    if (isNaN(yy) || isNaN(mm) || isNaN(dd)) return null;
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+    const currentYY = new Date().getFullYear() - 2000;
+    const yyyy = yy <= currentYY ? 2000 + yy : 1900 + yy;
+    return `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+  }
+
   const handleCurpBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
     const value = e.target.value.trim().toUpperCase();
     validateField("curp", value);
@@ -231,6 +245,13 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
       setCurpStatus("idle");
       setCurpMessage("");
       return;
+    }
+
+    // Auto-fill fecha de nacimiento desde CURP
+    const fechaExtraida = fechaDeCurp(value);
+    if (fechaExtraida) {
+      setFechaNacimiento(fechaExtraida);
+      validateField("fecha_nacimiento", fechaExtraida);
     }
 
     setCurpStatus("checking");
@@ -462,9 +483,13 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
               id="fecha_nacimiento"
               name="fecha_nacimiento"
               required
+              value={fechaNacimiento}
               maxDate={new Date().toISOString().split("T")[0]}
               minYear={1920}
-              onChange={(iso) => validateField("fecha_nacimiento", iso)}
+              onChange={(iso) => {
+                setFechaNacimiento(iso);
+                validateField("fecha_nacimiento", iso);
+              }}
               error={allErrors.fecha_nacimiento?.[0]}
             />
           </div>
