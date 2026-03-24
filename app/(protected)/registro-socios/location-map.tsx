@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GoogleMap, useJsApiLoader } from "@react-google-maps/api";
 
 const containerStyle = { width: "100%", height: "300px" };
-const defaultCenter = { lat: 19.4326, lng: -99.1332 };
+// Cazadero, San Juan del Río, Querétaro
+const defaultCenter = { lat: 20.3292, lng: -99.9518 };
 
 // ── Estilos de mapa ──────────────────────────────────────────────────────────
 
@@ -225,7 +226,7 @@ export default function LocationMap({
       <GoogleMap
         mapContainerStyle={containerStyle}
         center={markerPos ?? defaultCenter}
-        zoom={13}
+        zoom={15}
         onLoad={onLoad}
         onClick={handleClick}
         options={{

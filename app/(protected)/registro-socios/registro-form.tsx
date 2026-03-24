@@ -193,6 +193,7 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
   const [emailStatus, setEmailStatus] = useState<"idle" | "checking" | "valid" | "duplicate" | "error">("idle");
   const [emailMessage, setEmailMessage] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
+  const [calleInput, setCalleInput] = useState("");
   const [latitud, setLatitud] = useState<number | null>(null);
   const [longitud, setLongitud] = useState<number | null>(null);
   const [geocodedPosition, setGeocodedPosition] = useState<{ lat: number; lng: number } | null>(null);
@@ -325,15 +326,20 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
     }
   };
 
-  const handleDomicilioBlur = async (e: React.FocusEvent<HTMLInputElement>) => {
-    handleBlur(e);
-    const address = e.target.value.trim();
-    if (address.length < 5) return;
+  const SUFIJO_DOMICILIO = ", Cazadero, San Juan del Río, Qro. 76838";
+
+  const SUFIJO_DOMICILIO = ", Cazadero, San Juan del Río, Qro. 76838";
+
+  const handleCalleBlur = async (calle: string) => {
+    const calleClean = calle.trim();
+    const domicilioCompleto = calleClean + SUFIJO_DOMICILIO;
+    validateField("domicilio", domicilioCompleto);
+    if (calleClean.length < 3) return;
 
     setGeocoding(true);
     try {
       const geocoder = new google.maps.Geocoder();
-      const result = await geocoder.geocode({ address });
+      const result = await geocoder.geocode({ address: domicilioCompleto });
       if (result.results.length > 0) {
         const location = result.results[0].geometry.location;
         const lat = location.lat();
@@ -497,17 +503,31 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
 
         <div>
           <label htmlFor="domicilio" className={labelClass}>
-            Domicilio <span className="text-red-500">*</span>
+            Calle y número <span className="text-red-500">*</span>
           </label>
+          {/* Hidden input que envía la dirección completa al server */}
+          <input type="hidden" name="domicilio" value={calleInput ? calleInput.trim() + SUFIJO_DOMICILIO : ""} />
           <input
             type="text"
             id="domicilio"
-            name="domicilio"
-            placeholder="Calle, número, colonia, municipio"
+            value={calleInput}
+            onChange={(e) => setCalleInput(e.target.value)}
+            onBlur={(e) => handleCalleBlur(e.target.value)}
+            placeholder="Ej. Los Basurto #6"
             required
-            onBlur={handleDomicilioBlur}
             className={getInputClass("domicilio")}
           />
+          {/* Sufijo fijo visible */}
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <span className="material-symbols-outlined text-[14px] text-cyan-500">add_location</span>
+            <span>
+              {calleInput.trim() ? (
+                <><span className="font-medium text-slate-700 dark:text-slate-300">{calleInput.trim()}</span>{SUFIJO_DOMICILIO}</>
+              ) : (
+                <>Se guardará como: [calle]{SUFIJO_DOMICILIO}</>
+              )}
+            </span>
+          </p>
           {geocoding && (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
