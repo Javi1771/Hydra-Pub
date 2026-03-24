@@ -8,7 +8,7 @@ import { DocumentUpload } from "@/components/document-upload";
 import { Button } from "@/components/ui/button";
 import { SectionDivider } from "@/components/ui/section-divider";
 import { DatePicker } from "@/components/ui/date-picker";
-import type { RegistroResult } from "./actions";
+import type { RegistroResult, CredencialesAcceso } from "./actions";
 
 const LocationMap = dynamic(() => import("./location-map"), {
   ssr: false,
@@ -52,6 +52,126 @@ async function submitAction(
   formData: FormData
 ): Promise<RegistroResult> {
   return registrarSocio(formData);
+}
+
+// ── Tarjeta de credenciales imprimible ────────────────────────────────────────
+
+function CredencialesCard({
+  credenciales,
+  onClose,
+}: {
+  credenciales: CredencialesAcceso;
+  onClose?: () => void;
+}) {
+  const esSintetico = credenciales.emailAcceso.endsWith("@bunker.local");
+  // Si no tiene correo real, el usuario inicia sesión con su folio
+  const usuarioLogin = esSintetico ? credenciales.folio : credenciales.emailAcceso;
+
+  return (
+    <div className="space-y-4">
+      {/* Encabezado de éxito */}
+      <div className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 dark:border-green-800/50 dark:bg-green-950/40">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
+          <svg className="h-4 w-4 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </span>
+        <p className="text-sm font-semibold text-green-800 dark:text-green-200">
+          Socio registrado exitosamente
+        </p>
+      </div>
+
+      {/* Tarjeta imprimible */}
+      <div
+        id="credencial-imprimible"
+        className="rounded-xl border-2 border-slate-300 bg-white p-6 dark:border-white/20 dark:bg-[var(--panel-bg)]"
+      >
+        {/* Cabecera de la tarjeta */}
+        <div className="mb-4 flex items-center gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-100 dark:bg-cyan-900/40">
+            <span className="material-symbols-outlined text-xl text-cyan-600 dark:text-cyan-400">water_drop</span>
+          </div>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">Sistema Hydra</p>
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Credencial de acceso — Portal Ciudadano</p>
+          </div>
+        </div>
+
+        {/* Datos del socio */}
+        <div className="mb-4 space-y-2">
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs text-slate-500 dark:text-slate-400">Nombre</span>
+            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {credenciales.nombre} {credenciales.apellidos}
+            </span>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs text-slate-500 dark:text-slate-400">Folio</span>
+            <span className="font-mono text-sm font-bold text-cyan-700 dark:text-cyan-400">{credenciales.folio}</span>
+          </div>
+        </div>
+
+        {/* Credenciales de acceso */}
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/40 dark:bg-amber-950/30">
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-400">
+            Datos de acceso al portal
+          </p>
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="shrink-0 text-xs text-amber-700/70 dark:text-amber-400/70">
+                {esSintetico ? "Folio (usuario)" : "Correo"}
+              </span>
+              <span className="font-mono text-sm font-semibold text-amber-900 dark:text-amber-200 break-all text-right">
+                {usuarioLogin}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="shrink-0 text-xs text-amber-700/70 dark:text-amber-400/70">Contraseña temporal</span>
+              <span className="font-mono text-lg font-black tracking-widest text-amber-900 dark:text-amber-200">
+                {credenciales.password}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Aviso */}
+        <p className="mt-3 text-[10px] text-slate-400 dark:text-slate-500">
+          {esSintetico
+            ? "⚠ Sin correo registrado — iniciar sesión con el folio. Cambiar contraseña al ingresar por primera vez."
+            : "⚠ Contraseña temporal. Cambiar al ingresar por primera vez al portal ciudadano."}
+        </p>
+      </div>
+
+      {/* Acciones */}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button
+          type="button"
+          className="flex-1 gap-2"
+          onClick={() => {
+            const el = document.getElementById("credencial-imprimible");
+            if (!el) return;
+            const original = document.body.innerHTML;
+            document.body.innerHTML = el.outerHTML;
+            window.print();
+            document.body.innerHTML = original;
+            window.location.reload();
+          }}
+        >
+          <span className="material-symbols-outlined text-base">print</span>
+          Imprimir credencial
+        </Button>
+        {onClose ? (
+          <Button type="button" className="flex-1" onClick={onClose}>
+            Cerrar
+          </Button>
+        ) : (
+          <Button type="button" className="flex-1" onClick={() => window.location.href = "/registro-socios"}>
+            Registrar otro socio
+          </Button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 interface RegistroFormProps {
@@ -224,30 +344,12 @@ export function RegistroForm({ isModal, onSuccess }: RegistroFormProps) {
     return inputNormal;
   };
 
-  if (state.success) {
+  if (state.success && state.credenciales) {
     return (
-      <div className="rounded-xl border border-green-200 bg-green-50 p-10 text-center dark:border-green-800 dark:bg-green-950">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 dark:bg-green-900">
-          <svg className="h-8 w-8 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-        <h2 className="mb-2 text-xl font-semibold text-green-800 dark:text-green-200">
-          Socio registrado exitosamente
-        </h2>
-        <p className="mb-6 text-green-700 dark:text-green-300">
-          Folio asignado: <span className="font-bold">{state.folio}</span>
-        </p>
-        {isModal && onSuccess ? (
-          <Button type="button" onClick={onSuccess}>
-            Cerrar
-          </Button>
-        ) : (
-          <Button type="button" onClick={() => window.location.href = "/registro-socios"}>
-            Registrar otro socio
-          </Button>
-        )}
-      </div>
+      <CredencialesCard
+        credenciales={state.credenciales}
+        onClose={isModal && onSuccess ? onSuccess : undefined}
+      />
     );
   }
 

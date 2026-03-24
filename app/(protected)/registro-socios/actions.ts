@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { registroSocioSchema } from "./schema";
 
 export async function verificarCurp(
@@ -100,11 +101,20 @@ async function generarFolio(
   return `CZD-${iniciales}-${String(maxNum + 1).padStart(6, "0")}`;
 }
 
+export interface CredencialesAcceso {
+  nombre: string;
+  apellidos: string;
+  folio: string;
+  emailAcceso: string;
+  password: string;
+}
+
 export interface RegistroResult {
   success: boolean;
   error?: string;
   fieldErrors?: Record<string, string[]>;
   folio?: string;
+  credenciales?: CredencialesAcceso;
 }
 
 export async function registrarSocio(
@@ -167,9 +177,16 @@ export async function registrarSocio(
   }
 
   const supabase = await createClient();
+  const adminClient = createAdminClient();
 
   // Generar folio automáticamente con el nuevo formato CZD-{iniciales}-{consecutivo}
   const folio = await generarFolio(supabase, nombre, apellidos);
+
+  // Email de acceso: real si lo proporcionó, sintético si no
+  // Dominio sintético @bunker.local — consistente con el portal ciudadano login route
+  const folioClean = folio.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const emailAcceso = email || `${folioClean}@bunker.local`;
+  const PASSWORD_TEMPORAL = "12345678";
 
   const actaNacimiento = formData.get("acta_nacimiento") as File | null;
   const ine = formData.get("ine") as File | null;
@@ -182,6 +199,7 @@ export async function registrarSocio(
       subirDocumento(supabase, documentoCurp, folio, "documento_curp"),
     ]);
 
+    // 1. Crear ciudadano
     const { data: citizen, error: citizenError } = await supabase
       .from("citizens")
       .insert({
@@ -205,15 +223,28 @@ export async function registrarSocio(
 
     const citizenId = citizen.id;
 
-    const [rolesResult, userRolesResult, socioDataResult] = await Promise.all([
+    // 2. Crear usuario en auth.users con contraseña temporal
+    const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+      email: emailAcceso,
+      password: PASSWORD_TEMPORAL,
+      email_confirm: true,
+      user_metadata: { display_name: "-" },
+    });
+
+    if (authError) {
+      // Revertir citizen si falla auth
+      await supabase.from("citizens").delete().eq("id", citizenId);
+      return { success: false, error: `Error al crear acceso: ${authError.message}` };
+    }
+
+    const authUserId = authData.user.id;
+
+    // 3. Operaciones en paralelo: roles, datos, vincular citizen con auth
+    const [rolesResult, socioDataResult, , userRolesResult] = await Promise.all([
       supabase.from("citizen_roles").insert({
         citizen_id: citizenId,
         rol_id: 3,
         vigente: true,
-      }),
-      supabase.from("user_roles").insert({
-        user_id: citizenId,
-        role: "ciudadano",
       }),
       supabase.from("hydra_socio_data").insert({
         citizen_id: citizenId,
@@ -227,21 +258,44 @@ export async function registrarSocio(
         ocupacion: ocupacion || null,
         estado_civil: estado_civil || null,
       }),
+      // Vincular auth_user_id en citizens
+      supabase.from("citizens").update({ auth_user_id: authUserId }).eq("id", citizenId),
+      // user_roles con el UID de auth
+      adminClient.from("user_roles").insert({
+        user_id: authUserId,
+        role: "ciudadano",
+      }),
     ]);
 
     if (rolesResult.error) {
       return { success: false, error: `Error al asignar rol: ${rolesResult.error.message}` };
     }
 
-    if (userRolesResult.error) {
-      return { success: false, error: `Error al registrar user_roles: ${userRolesResult.error.message}` };
-    }
-
     if (socioDataResult.error) {
       return { success: false, error: `Error al guardar datos de socio: ${socioDataResult.error.message}` };
     }
 
-    return { success: true, folio };
+    if (userRolesResult.error) {
+      return { success: false, error: `Error al registrar user_roles: ${userRolesResult.error.message}` };
+    }
+
+    // 4. Marcar contraseña como temporal en profiles
+    await adminClient.from("profiles").upsert({
+      id: authUserId,
+      password_temp: true,
+    });
+
+    return {
+      success: true,
+      folio,
+      credenciales: {
+        nombre,
+        apellidos,
+        folio,
+        emailAcceso,
+        password: PASSWORD_TEMPORAL,
+      },
+    };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Error desconocido";
     return { success: false, error: message };
