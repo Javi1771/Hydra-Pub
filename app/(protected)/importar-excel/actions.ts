@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -123,6 +124,9 @@ export async function importarDesdeExcel(
   }
 
   const supabase = await createClient();
+  const adminClient = createAdminClient();
+  const PASSWORD_TEMPORAL = "12345678";
+
 
   // 1. Obtener consecutivo máximo actual (todos los folios CZD-)
   const { data: folioData } = await supabase
@@ -213,18 +217,43 @@ export async function importarDesdeExcel(
 
       citizenId = newCitizen.id;
 
-      // citizen_roles
-      await supabase.from("citizen_roles").insert({
-        citizen_id: citizenId,
-        rol_id: ciudadano.rolId,
-        vigente: true,
+      // Crear usuario en auth.users con contraseña temporal
+      const folioClean = folioNuevo.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const emailAcceso = ciudadano.email?.trim() || `${folioClean}@bunker.local`;
+      const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+        email: emailAcceso,
+        password: PASSWORD_TEMPORAL,
+        email_confirm: true,
+        user_metadata: { display_name: "-" },
       });
 
-      // user_roles
-      await supabase.from("user_roles").insert({
-        user_id: citizenId,
-        role: "ciudadano",
-      });
+      if (authError) {
+        // Revertir citizen si falla auth
+        await supabase.from("citizens").delete().eq("id", citizenId);
+        detalles.push({ ciudadano: nombreCompleto, estado: "error", razon: `Error auth: ${authError.message}` });
+        errores++;
+        continue;
+      }
+
+      const authUserId = authData.user.id;
+
+      // citizen_roles, user_roles, vincular auth_user_id, profiles en paralelo
+      await Promise.all([
+        supabase.from("citizen_roles").insert({
+          citizen_id: citizenId,
+          rol_id: ciudadano.rolId,
+          vigente: true,
+        }),
+        adminClient.from("user_roles").insert({
+          user_id: authUserId,
+          role: "ciudadano",
+        }),
+        supabase.from("citizens").update({ auth_user_id: authUserId }).eq("id", citizenId),
+        adminClient.from("profiles").upsert({
+          id: authUserId,
+          password_temp: true,
+        }),
+      ]);
 
       // hydra_socio_data (solo si tiene datos extendidos)
       if (ciudadano.curp || ciudadano.rfc || ciudadano.ocupacion || ciudadano.estadoCivil) {
