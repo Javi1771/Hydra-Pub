@@ -938,7 +938,7 @@ export async function obtenerDatosParaPDF(
   const citizensWithProfile = new Set(
     [...passwordTempSet].map(id => id) // ya contiene los que tienen password_temp=true
   );
-  (citizensData ?? []).forEach((c: { id: string; fuente?: string }) => {
+  (citizensData ?? []).forEach((c: { id: string; fuente?: string; folio?: string }) => {
     if (c.fuente === "EXCEL" && !citizensWithProfile.has(c.id)) {
       console.log(`[pdf] fallback EXCEL sin perfil vinculado → citizen ${c.id.slice(0,8)} (${c.folio}) agregado a passwordTempSet`);
       passwordTempSet.add(c.id);
