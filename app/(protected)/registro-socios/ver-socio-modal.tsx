@@ -156,6 +156,78 @@ function SectionHeader({
   );
 }
 
+// ─── Field helpers (defined at module level to avoid "component created during render") ──
+function FieldErr({ error }: { error?: string }) {
+  if (!error) return null;
+  return (
+    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-red-500 dark:text-red-400 font-medium">
+      <span className="material-symbols-outlined text-[12px]">error</span>
+      {error}
+    </p>
+  );
+}
+
+type UniqueStatus = "idle" | "checking" | "valid" | "duplicate" | "error";
+
+function UniqueMsg({ k, status, msg }: { k: string; status: UniqueStatus; msg: string }) {
+  if (status === "checking") return (
+    <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+      <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
+      Verificando disponibilidad...
+    </p>
+  );
+  if (status === "duplicate") return (
+    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-red-500 dark:text-red-400 font-medium">
+      <span className="material-symbols-outlined text-[12px]">error</span>
+      {msg}
+    </p>
+  );
+  if (status === "valid") return (
+    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+      <span className="material-symbols-outlined text-[12px]">check_circle</span>
+      {msg}
+    </p>
+  );
+  if (status === "error") return (
+    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+      <span className="material-symbols-outlined text-[12px]">warning</span>
+      {msg}
+    </p>
+  );
+  return null;
+}
+
+function ViewField({ val, label, icon, mono }: { val: string; label: string; icon: string; mono?: boolean }) {
+  return (
+    <div className={`flex items-start gap-2.5 p-3 rounded-xl border transition-all
+      ${val
+        ? "bg-white dark:bg-white/[0.03] border-slate-100 dark:border-white/[0.06] hover:border-slate-200 dark:hover:border-white/[0.10]"
+        : "bg-slate-50/40 dark:bg-white/[0.015] border-dashed border-slate-200/80 dark:border-white/[0.05]"
+      }`}>
+      <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg
+        ${val
+          ? "bg-[var(--color-primary)]/10 dark:bg-cyan-500/10"
+          : "bg-slate-100 dark:bg-white/[0.04]"
+        }`}>
+        <span className={`material-symbols-outlined text-[14px]
+          ${val ? "text-[var(--color-primary)] dark:text-cyan-400" : "text-slate-300 dark:text-slate-600"}`}>
+          {icon}
+        </span>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[9.5px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 leading-none mb-1">
+          {label}
+        </p>
+        {val
+          ? <p className={`text-sm text-slate-800 dark:text-slate-100 break-words leading-snug
+              ${mono ? "font-mono text-xs tracking-wide" : "font-medium"}`}>{val}</p>
+          : <p className="text-xs text-slate-300 dark:text-slate-600 italic">Sin completar</p>
+        }
+      </div>
+    </div>
+  );
+}
+
 // ─── Personal Section ─────────────────────────────────────────────────────────
 function PersonalSection({
   data, onSave, saving, error: saveError,
@@ -165,8 +237,6 @@ function PersonalSection({
   saving: boolean;
   error: string | null;
 }) {
-  type UniqueStatus = "idle" | "checking" | "valid" | "duplicate" | "error";
-
   const [form, setForm]               = useState<PersonalData>(data);
   const [editing, setEditing]         = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -266,77 +336,9 @@ function PersonalSection({
       }`;
   };
 
-  function FieldErr({ k }: { k: string }) {
-    if (!fieldErrors[k]) return null;
-    return (
-      <p className="mt-1.5 flex items-center gap-1 text-[11px] text-red-500 dark:text-red-400 font-medium">
-        <span className="material-symbols-outlined text-[12px]">error</span>
-        {fieldErrors[k]}
-      </p>
-    );
-  }
-
-  function UniqueMsg({ k, status, msg }: { k: string; status: UniqueStatus; msg: string }) {
-    if (status === "checking") return (
-      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-        <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
-        Verificando disponibilidad...
-      </p>
-    );
-    if (status === "duplicate") return (
-      <p className="mt-1.5 flex items-center gap-1 text-[11px] text-red-500 dark:text-red-400 font-medium">
-        <span className="material-symbols-outlined text-[12px]">error</span>
-        {msg}
-      </p>
-    );
-    if (status === "valid" && !fieldErrors[k]) return (
-      <p className="mt-1.5 flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-        <span className="material-symbols-outlined text-[12px]">check_circle</span>
-        {msg}
-      </p>
-    );
-    if (status === "error") return (
-      <p className="mt-1.5 flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
-        <span className="material-symbols-outlined text-[12px]">warning</span>
-        {msg}
-      </p>
-    );
-    return null;
-  }
 
   // ── VIEW MODE ──
   if (!editing) {
-    function ViewField({ val, label, icon, mono }: { val: string; label: string; icon: string; mono?: boolean }) {
-      return (
-        <div className={`flex items-start gap-2.5 p-3 rounded-xl border transition-all
-          ${val
-            ? "bg-white dark:bg-white/[0.03] border-slate-100 dark:border-white/[0.06] hover:border-slate-200 dark:hover:border-white/[0.10]"
-            : "bg-slate-50/40 dark:bg-white/[0.015] border-dashed border-slate-200/80 dark:border-white/[0.05]"
-          }`}>
-          <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg
-            ${val
-              ? "bg-[var(--color-primary)]/10 dark:bg-cyan-500/10"
-              : "bg-slate-100 dark:bg-white/[0.04]"
-            }`}>
-            <span className={`material-symbols-outlined text-[14px]
-              ${val ? "text-[var(--color-primary)] dark:text-cyan-400" : "text-slate-300 dark:text-slate-600"}`}>
-              {icon}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[9.5px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 leading-none mb-1">
-              {label}
-            </p>
-            {val
-              ? <p className={`text-sm text-slate-800 dark:text-slate-100 break-words leading-snug
-                  ${mono ? "font-mono text-xs tracking-wide" : "font-medium"}`}>{val}</p>
-              : <p className="text-xs text-slate-300 dark:text-slate-600 italic">Sin completar</p>
-            }
-          </div>
-        </div>
-      );
-    }
-
     return (
       <div className="px-4 pb-4 space-y-2">
         <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
@@ -391,7 +393,7 @@ function PersonalSection({
           </label>
           <input value={form.nombre} onChange={set("nombre")} placeholder="Juan Carlos"
             className={inputCls("nombre")} />
-          <FieldErr k="nombre" />
+          <FieldErr error={fieldErrors["nombre"]} />
         </div>
 
         {/* apellidos */}
@@ -401,7 +403,7 @@ function PersonalSection({
           </label>
           <input value={form.apellidos} onChange={set("apellidos")} placeholder="García López"
             className={inputCls("apellidos")} />
-          <FieldErr k="apellidos" />
+          <FieldErr error={fieldErrors["apellidos"]} />
         </div>
 
         {/* curp */}
@@ -413,7 +415,7 @@ function PersonalSection({
           <input value={form.curp} onChange={set("curp")} onBlur={handleCurpBlur}
             placeholder="GARL000101HDFXXX00"
             maxLength={18} className={`${inputCls("curp")} font-mono uppercase tracking-widest`} />
-          <FieldErr k="curp" />
+          <FieldErr error={fieldErrors["curp"]} />
           <UniqueMsg k="curp" status={curpStatus} msg={curpMsg} />
         </div>
 
@@ -424,7 +426,7 @@ function PersonalSection({
           </label>
           <input type="date" value={form.fecha_nacimiento} onChange={set("fecha_nacimiento")}
             className={inputCls("fecha_nacimiento")} />
-          <FieldErr k="fecha_nacimiento" />
+          <FieldErr error={fieldErrors["fecha_nacimiento"]} />
         </div>
 
         {/* telefono */}
@@ -435,7 +437,7 @@ function PersonalSection({
           </label>
           <input value={form.telefono} onChange={set("telefono")} placeholder="5512345678"
             maxLength={10} className={inputCls("telefono")} />
-          <FieldErr k="telefono" />
+          <FieldErr error={fieldErrors["telefono"]} />
         </div>
 
         {/* email */}
@@ -445,7 +447,7 @@ function PersonalSection({
           </label>
           <input type="email" value={form.email} onChange={set("email")} onBlur={handleEmailBlur}
             placeholder="juan@ejemplo.com" className={inputCls("email")} />
-          <FieldErr k="email" />
+          <FieldErr error={fieldErrors["email"]} />
           <UniqueMsg k="email" status={emailStatus} msg={emailMsg} />
         </div>
 
@@ -455,7 +457,7 @@ function PersonalSection({
           <input value={form.rfc} onChange={set("rfc")} onBlur={handleRfcBlur}
             placeholder="GARL000101XXX"
             className={`${inputCls("rfc")} font-mono uppercase tracking-widest`} />
-          <FieldErr k="rfc" />
+          <FieldErr error={fieldErrors["rfc"]} />
           <UniqueMsg k="rfc" status={rfcStatus} msg={rfcMsg} />
         </div>
 
@@ -464,7 +466,7 @@ function PersonalSection({
           <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Ocupación</label>
           <input value={form.ocupacion} onChange={set("ocupacion")} placeholder="Agricultor"
             className={inputCls("ocupacion")} />
-          <FieldErr k="ocupacion" />
+          <FieldErr error={fieldErrors["ocupacion"]} />
         </div>
 
         {/* estado_civil */}
@@ -474,7 +476,7 @@ function PersonalSection({
             <option value="">Seleccionar...</option>
             {ESTADOS_CIVIL.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
-          <FieldErr k="estado_civil" />
+          <FieldErr error={fieldErrors["estado_civil"]} />
         </div>
       </div>
 
@@ -487,7 +489,7 @@ function PersonalSection({
         <input value={form.domicilio} onChange={set("domicilio")}
           placeholder="Calle Hidalgo 42, Col. Centro, Municipio"
           className={inputCls("domicilio")} />
-        <FieldErr k="domicilio" />
+        <FieldErr error={fieldErrors["domicilio"]} />
       </div>
 
       {/* Error summary */}

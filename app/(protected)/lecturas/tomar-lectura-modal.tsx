@@ -632,6 +632,7 @@ export default function TomarLecturaModal({
                 />
                 {fotoPreview ? (
                   <div className="mt-2 space-y-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={fotoPreview}
                       alt="Vista previa"
@@ -720,6 +721,7 @@ export default function TomarLecturaModal({
                 {fotoPreview && (
                   <div className="px-4 py-3">
                     <span className="text-sm text-slate-500 dark:text-slate-400">Foto</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={fotoPreview}
                       alt="Evidencia"

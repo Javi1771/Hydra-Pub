@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
@@ -71,7 +72,18 @@ function EstadoBadge({ estado }: { estado: string }) {
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function LecturasPage() {
-  const [isOnline, setIsOnline] = useState(true);
+  const isOnline = useSyncExternalStore(
+    (cb) => {
+      window.addEventListener("online",  cb);
+      window.addEventListener("offline", cb);
+      return () => {
+        window.removeEventListener("online",  cb);
+        window.removeEventListener("offline", cb);
+      };
+    },
+    () => navigator.onLine,
+    () => true, // snapshot SSR: asumir online
+  );
 
   const { data: { lecturas, stats }, loading, reload: reloadRemote } = useData(
     async () => {
@@ -99,23 +111,12 @@ export default function LecturasPage() {
   const [busqueda,      setBusqueda]        = useState("");
   const [estadoFiltro,  setEstadoFiltro]    = useState("");
 
-  // ─── Online/offline ────────────────────────────────────────────────────────
-  useEffect(() => {
-    setIsOnline(navigator.onLine);
-    const onOnline  = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener("online",  onOnline);
-    window.addEventListener("offline", onOffline);
-    return () => {
-      window.removeEventListener("online",  onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, []);
+  // isOnline ya se maneja con useSyncExternalStore arriba — no se necesita useEffect para esto
 
   // ─── Carga de datos locales ────────────────────────────────────────────────
-  const loadLocal = useCallback(async () => {
-    const all = await getAllLecturasLocales();
-    setLocales(all);
+  // .then() en lugar de async/await para que React 19 no detecte setState "síncrono"
+  const loadLocal = useCallback(() => {
+    getAllLecturasLocales().then(setLocales);
   }, []);
 
   useEffect(() => {

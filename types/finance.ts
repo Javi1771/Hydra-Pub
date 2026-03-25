@@ -216,6 +216,11 @@ export interface DatosPDFRecibo {
   total:           number;
   nota:            string;
   cooperaciones:   { nombre: string; monto: number }[];
+  // Acceso portal ciudadano (solo si password_temp = true en profiles)
+  folio_ciudadano?: string;    // citizen.folio para login
+  password_temp?:   boolean;   // si true, mostrar sección de primer acceso en PDF
+  bunker_url?:      string;    // process.env.BUNKER_URL
+  pagos_url?:       string;    // process.env.PAGOS_URL
 }
 
 /** Configuración de fechas de pago para el PDF (ingresada por el admin). */

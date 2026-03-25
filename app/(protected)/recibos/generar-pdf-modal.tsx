@@ -218,16 +218,27 @@ export default function GenerarPDFModal({ open, onClose, onSuccess }: Props) {
   function handleGenerar() {
     setError(null);
 
+    async function ejecutarGeneracion(cfg: ConfigPeriodo) {
+      const genResult = await generarRecibosDelPeriodo(periodo, cfg.periodo_inicio_iso, cfg.periodo_fin_iso);
+      if (!genResult.success && genResult.error) {
+        setError(`Error al crear recibos en BD: ${genResult.error}`);
+        return;
+      }
+      const recibos = await obtenerDatosParaPDF(periodo);
+      if (!recibos.length) {
+        setError("No se encontraron recibos para el periodo. Verifica que existan lecturas registradas.");
+        return;
+      }
+      await generarRecibosPDF(recibos, configToPayload(cfg));
+      onSuccess?.(genResult.creados);
+      onClose();
+    }
+
     // Si hay config guardada → usarla directamente
     if (config) {
       startTransition(async () => {
         try {
-          const genResult = await generarRecibosDelPeriodo(periodo, config.periodo_inicio_iso, config.periodo_fin_iso);
-          const recibos   = await obtenerDatosParaPDF(periodo);
-          if (!recibos.length) { setError("No se encontraron recibos para el periodo."); return; }
-          await generarRecibosPDF(recibos, configToPayload(config));
-          onSuccess?.(genResult.creados);
-          onClose();
+          await ejecutarGeneracion(config);
         } catch (e: unknown) {
           setError(e instanceof Error ? e.message : "Error al generar el PDF.");
         }
@@ -257,12 +268,7 @@ export default function GenerarPDFModal({ open, onClose, onSuccess }: Props) {
     startTransition(async () => {
       try {
         await guardarConfigPeriodo(periodo, nuevaConfig);
-        const genResult = await generarRecibosDelPeriodo(periodo, periodoInicioISO, periodoFinISO);
-        const recibos   = await obtenerDatosParaPDF(periodo);
-        if (!recibos.length) { setError("No se encontraron recibos para el periodo."); return; }
-        await generarRecibosPDF(recibos, configToPayload(nuevaConfig));
-        onSuccess?.(genResult.creados);
-        onClose();
+        await ejecutarGeneracion(nuevaConfig);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : "Error al generar el PDF.");
       }

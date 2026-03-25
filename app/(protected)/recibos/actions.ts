@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { Recibo, DetalleRecibo, EstadoRecibo, MetodoPago, DatosPDFRecibo, DatosTicketPago } from "@/types/finance";
 import { METODO_PAGO_LABELS } from "@/types/finance";
 
@@ -10,7 +11,7 @@ interface ContratoRow   { id: string; citizen_id: string }
 interface MedidorRow    { id: string; contrato_id: string; numero_serie: string }
 interface LecturaRow    { id: string; medidor_id: string; lectura_anterior: string; lectura_actual: string; consumo: string; fecha_hora: string }
 interface ConceptoRow   { id: string; clave: string; descripcion: string; tipo: string; precio: string }
-interface ReciboRow     { contrato_id: string }
+interface ReciboRow     { id: string; contrato_id: string; lectura_id: string | null; estado: string }
 interface CoopRow       { id: string; concepto_id: string; contrato_id: string; monto_total: string; monto_facturado: string; cuota_mensual: string; fecha_inicio: string; conceptos_cargo: { clave: string; descripcion: string; tipo: string; precio: string }[] }
 interface CargoPendRow  { id: string; citizen_id: string; monto: string; concepto_clave: string; concepto_descripcion: string }
 
@@ -240,17 +241,46 @@ export async function generarRecibosDelPeriodo(
   const hoy = new Date().toISOString().slice(0, 10);
 
   // 1. Contratos activos + recibos ya existentes
+  // .limit(10000) para superar el cap por defecto de 1000 filas de PostgREST
   const [{ data: contratos }, { data: recibosExistentes }] = await Promise.all([
-    supabase.from("contratos").select("id, citizen_id").eq("estado", "activo"),
-    supabase.from("recibos").select("contrato_id").eq("periodo", periodo).eq("tipo", "agua"),
+    supabase.from("contratos").select("id, citizen_id").eq("estado", "activo").limit(10000),
+    supabase.from("recibos")
+      .select("id, contrato_id, lectura_id, estado")
+      .eq("periodo", periodo)
+      .eq("tipo", "agua")
+      .limit(10000),
   ]);
+
+  console.log(`[recibos] periodo=${periodo} periodoFin=${periodoFin}`);
+  console.log(`[recibos] contratos activos: ${contratos?.length ?? 0}`);
+  console.log(`[recibos] recibos existentes en BD para este periodo: ${recibosExistentes?.length ?? 0}`, JSON.stringify(recibosExistentes?.map(r => ({ id: (r as any).id?.slice(0,8), contrato_id: (r as any).contrato_id?.slice(0,8), lectura_id: (r as any).lectura_id ? (r as any).lectura_id.slice(0,8) : null, estado: (r as any).estado }))));
 
   if (!contratos?.length) return { success: true, creados: 0, existentes: 0 };
 
-  const existentesSet = new Set((recibosExistentes ?? []).map((r: ReciboRow) => r.contrato_id));
-  const sinRecibo     = (contratos as ContratoRow[]).filter((c) => !existentesSet.has(c.id));
+  const recibosData = (recibosExistentes ?? []) as ReciboRow[];
 
-  if (!sinRecibo.length) return { success: true, creados: 0, existentes: existentesSet.size };
+  // Contratos cuyo recibo ya tiene lectura vinculada → NO tocar
+  const existentesConLectura = new Set(
+    recibosData.filter((r) => r.lectura_id != null).map((r) => r.contrato_id)
+  );
+  // Recibos pendientes sin lectura → se eliminan y regeneran si ahora hay lectura
+  const reciboSinLecturaById = new Map(
+    recibosData
+      .filter((r) => r.lectura_id == null && r.estado === "pendiente")
+      .map((r) => [r.contrato_id, r.id])
+  );
+
+  console.log(`[recibos] existentesConLectura (ya tienen recibo+lectura): ${existentesConLectura.size}`);
+  console.log(`[recibos] reciboSinLectura (pendientes sin lectura, candidatos a borrar): ${reciboSinLecturaById.size}`);
+
+  // sinRecibo = sin recibo alguno + con recibo sin lectura (pendiente)
+  const sinRecibo = (contratos as ContratoRow[]).filter(
+    (c) => !existentesConLectura.has(c.id)
+  );
+
+  console.log(`[recibos] sinRecibo (contratos a evaluar para nuevo recibo): ${sinRecibo.length}`);
+
+  if (!sinRecibo.length) return { success: true, creados: 0, existentes: existentesConLectura.size };
 
   const sinReciboIds = sinRecibo.map((c) => c.id);
 
@@ -347,34 +377,67 @@ export async function generarRecibosDelPeriodo(
             });
           }
 
-          for (const row of mayorRows) {
-            if (alreadyHasReciboSet.has(`${row.concepto_id}:${row.contrato_id}`)) continue;
-            const cc = coopsVigentes.find((c: any) => c.id === row.concepto_id);
-            if (!cc) continue;
+          // Filtrar los que realmente necesitan crearse
+          const toCreate = mayorRows
+            .filter((row: any) => !alreadyHasReciboSet.has(`${row.concepto_id}:${row.contrato_id}`))
+            .map((row: any) => {
+              const cc = coopsVigentes.find((c: any) => c.id === row.concepto_id);
+              return cc ? { row, cc } : null;
+            })
+            .filter(Boolean) as { row: any; cc: any }[];
 
-            const { data: recibo } = await supabase
-              .from("recibos")
-              .insert({
-                contrato_id: row.contrato_id,
-                periodo,
-                tipo:        "cooperacion",
-                total:       Number(cc.precio),
-                estado:      "pendiente",
-              })
-              .select("id")
-              .single();
+          if (toCreate.length > 0) {
+            // Agrupar por concepto_id para poder hacer batch por concepto
+            const byConcepto = new Map<string, { contrato_id: string; cc: any }[]>();
+            toCreate.forEach(({ row, cc }: { row: any; cc: any }) => {
+              if (!byConcepto.has(row.concepto_id)) byConcepto.set(row.concepto_id, []);
+              byConcepto.get(row.concepto_id)!.push({ contrato_id: row.contrato_id, cc });
+            });
 
-            if (recibo) {
-              await supabase.from("detalle_recibo").insert({
-                recibo_id:                recibo.id,
-                concepto_id:              cc.id,
-                concepto_clave:           cc.clave,
-                concepto_descripcion:     cc.descripcion,
-                tipo_concepto:            "cooperacion",
-                precio_unitario_aplicado: Number(cc.precio),
-                cantidad:                 1,
-                subtotal:                 Number(cc.precio),
+            for (const [, items] of byConcepto) {
+              const cc = items[0].cc;
+
+              // Batch INSERT todos los recibos de este concepto de una sola vez
+              const { data: insertedRecibos } = await supabase
+                .from("recibos")
+                .insert(items.map(({ contrato_id }) => ({
+                  contrato_id,
+                  periodo,
+                  tipo:    "cooperacion",
+                  total:   Number(cc.precio),
+                  estado:  "pendiente",
+                })))
+                .select("id, contrato_id");
+
+              if (!insertedRecibos?.length) continue;
+
+              // Mapear contrato_id → recibo_id para armar los detalles
+              const contratoToReciboId: Record<string, string> = {};
+              (insertedRecibos as { id: string; contrato_id: string }[]).forEach((r) => {
+                contratoToReciboId[r.contrato_id] = r.id;
               });
+
+              const detalleRows = items
+                .map(({ contrato_id }) => {
+                  const recibo_id = contratoToReciboId[contrato_id];
+                  if (!recibo_id) return null;
+                  return {
+                    recibo_id,
+                    concepto_id:              cc.id,
+                    concepto_clave:           cc.clave,
+                    concepto_descripcion:     cc.descripcion,
+                    tipo_concepto:            "cooperacion",
+                    precio_unitario_aplicado: Number(cc.precio),
+                    cantidad:                 1,
+                    subtotal:                 Number(cc.precio),
+                  };
+                })
+                .filter(Boolean);
+
+              // Batch INSERT detalles en bloques de 500
+              for (let i = 0; i < detalleRows.length; i += 500) {
+                await supabase.from("detalle_recibo").insert(detalleRows.slice(i, i + 500));
+              }
             }
           }
         }
@@ -382,18 +445,91 @@ export async function generarRecibosDelPeriodo(
     }
   }
 
-  // Mapa contrato → citizen_id
+  // Mapa contrato → citizen_id (todos los contratos)
   const contratoCitizenMap: Record<string, string> = {};
   (contratos as ContratoRow[]).forEach((c) => {
     if (c.citizen_id) contratoCitizenMap[c.id] = c.citizen_id;
   });
-  const ciudadanosConSinRecibo = [
-    ...new Set(sinReciboIds.map((id) => contratoCitizenMap[id]).filter(Boolean)),
+
+  // 2. Lecturas del periodo — sin filtrar por medidor para evitar IN con miles de IDs.
+  //    Flujo invertido: lecturas → medidores → contratos.
+  const { data: todasLecturasData, error: lecturasError } = await supabase
+    .from("lecturas")
+    .select("id, medidor_id, lectura_anterior, lectura_actual, consumo, fecha_hora")
+    .gte("fecha_hora", periodo + "T00:00:00")
+    .lt("fecha_hora", periodoFin + "T00:00:00")
+    .order("fecha_hora", { ascending: false })
+    .limit(10000);
+
+  console.log(`[recibos] lecturas en el periodo (${periodo} → ${periodoFin}): ${todasLecturasData?.length ?? 0}`, lecturasError ? `ERROR: ${lecturasError.message}` : "", JSON.stringify((todasLecturasData ?? []).map((l: any) => ({ id: l.id.slice(0,8), medidor_id: l.medidor_id.slice(0,8), fecha_hora: l.fecha_hora }))));
+
+  const lecturaByMedidor: Record<string, LecturaRow> = {};
+  (todasLecturasData as LecturaRow[] ?? []).forEach((l) => {
+    if (!lecturaByMedidor[l.medidor_id]) lecturaByMedidor[l.medidor_id] = l;
+  });
+
+  const medidorIdsConLectura = Object.keys(lecturaByMedidor);
+  if (!medidorIdsConLectura.length) {
+    console.log(`[recibos] → RETORNA EARLY: no hay lecturas en el periodo`);
+    return { success: true, creados: 0, existentes: existentesConLectura.size };
+  }
+
+  // 3. Medidores con lectura → sus contratos (pocos IDs, sin problema de URL)
+  const { data: medidoresData } = await supabase
+    .from("medidores")
+    .select("id, contrato_id, numero_serie")
+    .in("id", medidorIdsConLectura)
+    .eq("activo", true);
+
+  const medidorByContrato: Record<string, { id: string; numero_serie: string }> = {};
+  (medidoresData as MedidorRow[] ?? []).forEach((m) => {
+    if (!medidorByContrato[m.contrato_id]) {
+      medidorByContrato[m.contrato_id] = { id: m.id, numero_serie: m.numero_serie };
+    }
+  });
+
+  console.log(`[recibos] medidores con lectura: ${medidoresData?.length ?? 0}`, JSON.stringify((medidoresData ?? []).map((m: any) => ({ contrato_id: m.contrato_id.slice(0,8), serie: m.numero_serie }))));
+
+  // Contratos con lectura que aún NO tienen recibo en este periodo.
+  // Comparamos directamente contra existentesConLectura, SIN depender de la lista
+  // de contratos activos (que tiene el límite de 1000 filas de PostgREST).
+  const conLecturaIds = Object.keys(medidorByContrato).filter(
+    (id) => !existentesConLectura.has(id)
+  );
+
+  console.log(`[recibos] conLectura (con lectura, sin recibo): ${conLecturaIds.length}`, JSON.stringify(conLecturaIds.map(id => id.slice(0,8))));
+
+  if (!conLecturaIds.length) {
+    console.log(`[recibos] → RETORNA EARLY: todos los contratos con lectura ya tienen recibo`);
+    return { success: true, creados: 0, existentes: existentesConLectura.size };
+  }
+
+  // Obtener citizen_id de estos contratos específicos (pocos IDs → sin problema de límite)
+  const { data: contratosConLecturaData } = await supabase
+    .from("contratos")
+    .select("id, citizen_id")
+    .in("id", conLecturaIds)
+    .eq("estado", "activo");
+
+  const conLectura = (contratosConLecturaData ?? []) as ContratoRow[];
+
+  // Añadir al mapa general para que el plan loop encuentre citizen_id
+  conLectura.forEach((c) => {
+    if (c.citizen_id) contratoCitizenMap[c.id] = c.citizen_id;
+  });
+
+  console.log(`[recibos] contratos activos con lectura confirmados: ${conLectura.length}`);
+
+  if (!conLectura.length) {
+    return { success: true, creados: 0, existentes: existentesConLectura.size };
+  }
+
+  // 4. Consultas complementarias solo para contratos con lectura (pocos IDs)
+  const ciudadanosConLectura = [
+    ...new Set(conLectura.map((c) => c.citizen_id).filter(Boolean)),
   ] as string[];
 
-  // 2. Consultas en bloque
   const [
-    { data: medidoresData },
     { data: cargosFijos },
     { data: conceptoAguaArr },
     { data: conceptoMoraArr },
@@ -401,11 +537,6 @@ export async function generarRecibosDelPeriodo(
     { data: coopsRows },
     { data: cargosPendientesRows },
   ] = await Promise.all([
-    supabase.from("medidores")
-      .select("id, contrato_id, numero_serie")
-      .eq("activo", true)
-      .in("contrato_id", sinReciboIds),
-
     supabase.from("conceptos_cargo")
       .select("id, clave, descripcion, tipo, precio")
       .in("tipo", ["cuota", "servicio"])
@@ -428,58 +559,34 @@ export async function generarRecibosDelPeriodo(
       .eq("periodo", periodoAnterior)
       .eq("tipo", "agua")
       .eq("estado", "pendiente")
-      .in("contrato_id", sinReciboIds),
+      .in("contrato_id", conLecturaIds),
 
     supabase.from("cooperacion_socios")
       .select(`id, concepto_id, contrato_id, monto_total, monto_facturado, cuota_mensual, fecha_inicio,
                conceptos_cargo!inner(clave, descripcion, tipo, precio)`)
       .neq("estado", "completado")
       .gte("fecha_fin", hoy)
-      .in("contrato_id", sinReciboIds),
+      .in("contrato_id", conLecturaIds),
 
-    ciudadanosConSinRecibo.length > 0
+    ciudadanosConLectura.length > 0
       ? supabase.from("cargos_pendientes")
           .select("id, citizen_id, monto, concepto_clave, concepto_descripcion")
           .eq("estado", "pendiente")
-          .in("citizen_id", ciudadanosConSinRecibo)
+          .in("citizen_id", ciudadanosConLectura)
       : Promise.resolve({ data: [] as CargoPendRow[], error: null }),
   ]);
 
-  // 3. Mapas auxiliares
-  const medidorByContrato: Record<string, { id: string; numero_serie: string }> = {};
-  (medidoresData as MedidorRow[] ?? []).forEach((m) => {
-    if (!medidorByContrato[m.contrato_id]) {
-      medidorByContrato[m.contrato_id] = { id: m.id, numero_serie: m.numero_serie };
-    }
-  });
-
-  const allMedidorIds = (medidoresData as MedidorRow[] ?? []).map((m) => m.id);
-
-  // 4. Lecturas del periodo
-  const lecturaByMedidor: Record<string, LecturaRow> = {};
-  if (allMedidorIds.length > 0) {
-    const { data: lecturasData } = await supabase
-      .from("lecturas")
-      .select("id, medidor_id, lectura_anterior, lectura_actual, consumo, fecha_hora")
-      .in("medidor_id", allMedidorIds)
-      .gte("fecha_hora", periodo + "T00:00:00")
-      .lt("fecha_hora", periodoFin + "T00:00:00")
-      .order("fecha_hora", { ascending: false });
-
-    (lecturasData as LecturaRow[] ?? []).forEach((l) => {
-      if (!lecturaByMedidor[l.medidor_id]) lecturaByMedidor[l.medidor_id] = l;
-    });
-  }
-
   const moraSet = new Set((recibosAnteriores as ReciboRow[] ?? []).map((r) => r.contrato_id));
 
-  // Solo contratos con lectura en el periodo
-  const conLectura = sinRecibo.filter((c) => {
-    const medidor = medidorByContrato[c.id];
-    return medidor != null && lecturaByMedidor[medidor.id] != null;
-  });
-
-  if (!conLectura.length) return { success: true, creados: 0, existentes: existentesSet.size };
+  // Eliminar recibos-sin-lectura pendientes para los contratos que ahora SÍ tienen lectura
+  // (permite regenerar el recibo con los datos de consumo correctos)
+  const idsAEliminar = conLectura
+    .map((c) => reciboSinLecturaById.get(c.id))
+    .filter(Boolean) as string[];
+  if (idsAEliminar.length > 0) {
+    await supabase.from("detalle_recibo").delete().in("recibo_id", idsAEliminar);
+    await supabase.from("recibos").delete().in("id", idsAEliminar);
+  }
 
   // Multas por asamblea por citizen_id
   const cargosByCitizen: Record<string, CargoPendRow[]> = {};
@@ -504,8 +611,17 @@ export async function generarRecibosDelPeriodo(
   const conceptoAgua = (conceptoAguaArr as ConceptoRow[] ?? [])[0] ?? null;
   const conceptoMora = (conceptoMoraArr as ConceptoRow[] ?? [])[0] ?? null;
 
-  // 5. Procesar cada contrato con lectura
-  let creados = 0;
+  // 5. Calcular líneas y totales para cada contrato con lectura (sin writes todavía)
+  type PlanContrato = {
+    contratoId: string;
+    lecturaId:  string | null;
+    total:      number;
+    lineas:     Linea[];
+    coopsActualizadas: { id: string; nuevoFacturado: number; nuevoEstado: string }[];
+    cargosIds:  string[];
+  };
+
+  const plan: PlanContrato[] = [];
 
   for (const contrato of conLectura) {
     const contratoId = contrato.id;
@@ -520,155 +636,132 @@ export async function generarRecibosDelPeriodo(
       const consumo  = Number(lectura.consumo);
       const precio   = Number(conceptoAgua.precio);
       const subtotal = Math.round(precio * consumo * 100) / 100;
-      lineas.push({
-        concepto_id:              conceptoAgua.id,
-        concepto_clave:           conceptoAgua.clave,
-        concepto_descripcion:     conceptoAgua.descripcion,
-        tipo_concepto:            conceptoAgua.tipo,
-        precio_unitario_aplicado: precio,
-        cantidad:                 consumo,
-        subtotal,
-      });
+      lineas.push({ concepto_id: conceptoAgua.id, concepto_clave: conceptoAgua.clave, concepto_descripcion: conceptoAgua.descripcion, tipo_concepto: conceptoAgua.tipo, precio_unitario_aplicado: precio, cantidad: consumo, subtotal });
       total += subtotal;
     }
 
     // b) Mora
     if (moraSet.has(contratoId) && conceptoMora) {
       const precio = Number(conceptoMora.precio);
-      lineas.push({
-        concepto_id:              conceptoMora.id,
-        concepto_clave:           conceptoMora.clave,
-        concepto_descripcion:     conceptoMora.descripcion,
-        tipo_concepto:            conceptoMora.tipo,
-        precio_unitario_aplicado: precio,
-        cantidad:                 1,
-        subtotal:                 precio,
-      });
+      lineas.push({ concepto_id: conceptoMora.id, concepto_clave: conceptoMora.clave, concepto_descripcion: conceptoMora.descripcion, tipo_concepto: conceptoMora.tipo, precio_unitario_aplicado: precio, cantidad: 1, subtotal: precio });
       total += precio;
     }
 
-    // c) Cooperaciones pequeñas — máximo UNA por período (la de inicio más temprano)
+    // c) Cooperaciones pequeñas
     const coopsDelContrato = (coopsByContrato[contratoId] ?? [])
       .sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio))
       .slice(0, 1);
     const coopsActualizadas: { id: string; nuevoFacturado: number; nuevoEstado: string }[] = [];
 
     for (const coop of coopsDelContrato) {
-      const concepto  = Array.isArray(coop.conceptos_cargo) ? coop.conceptos_cargo[0] : coop.conceptos_cargo;
+      const concepto = Array.isArray(coop.conceptos_cargo) ? coop.conceptos_cargo[0] : coop.conceptos_cargo;
       if (!concepto) continue;
       const pendiente = Number(coop.monto_total) - Number(coop.monto_facturado);
       const cuota     = Math.round(Math.min(Number(coop.cuota_mensual), pendiente) * 100) / 100;
-
-      lineas.push({
-        concepto_id:              coop.concepto_id,
-        concepto_clave:           concepto.clave,
-        concepto_descripcion:     concepto.descripcion,
-        tipo_concepto:            concepto.tipo,
-        precio_unitario_aplicado: cuota,
-        cantidad:                 1,
-        subtotal:                 cuota,
-      });
+      lineas.push({ concepto_id: coop.concepto_id, concepto_clave: concepto.clave, concepto_descripcion: concepto.descripcion, tipo_concepto: concepto.tipo, precio_unitario_aplicado: cuota, cantidad: 1, subtotal: cuota });
       total += cuota;
-
       const nuevoFacturado = Math.round((Number(coop.monto_facturado) + cuota) * 100) / 100;
-      coopsActualizadas.push({
-        id:          coop.id,
-        nuevoFacturado,
-        nuevoEstado: nuevoFacturado >= Number(coop.monto_total) ? "completado" : "parcial",
-      });
+      coopsActualizadas.push({ id: coop.id, nuevoFacturado, nuevoEstado: nuevoFacturado >= Number(coop.monto_total) ? "completado" : "parcial" });
     }
 
     // d) Cargos fijos
     for (const cf of (cargosFijos as ConceptoRow[] ?? [])) {
-      lineas.push({
-        concepto_id:              cf.id,
-        concepto_clave:           cf.clave,
-        concepto_descripcion:     cf.descripcion,
-        tipo_concepto:            cf.tipo,
-        precio_unitario_aplicado: Number(cf.precio),
-        cantidad:                 1,
-        subtotal:                 Number(cf.precio),
-      });
+      lineas.push({ concepto_id: cf.id, concepto_clave: cf.clave, concepto_descripcion: cf.descripcion, tipo_concepto: cf.tipo, precio_unitario_aplicado: Number(cf.precio), cantidad: 1, subtotal: Number(cf.precio) });
       total += Number(cf.precio);
     }
 
     // e) Multas por falta a asamblea
-    const citizenId          = contratoCitizenMap[contratoId];
-    const cargosDelCiudadano = citizenId ? (cargosByCitizen[citizenId] ?? []) : [];
-    for (const cargo of cargosDelCiudadano) {
+    const citizenId = contratoCitizenMap[contratoId];
+    for (const cargo of (citizenId ? (cargosByCitizen[citizenId] ?? []) : [])) {
       const monto = Number(cargo.monto);
-      lineas.push({
-        concepto_id:              null,
-        concepto_clave:           cargo.concepto_clave,
-        concepto_descripcion:     cargo.concepto_descripcion,
-        tipo_concepto:            "multa",
-        precio_unitario_aplicado: monto,
-        cantidad:                 1,
-        subtotal:                 monto,
-        cargo_pendiente_id:       cargo.id,
-      });
+      lineas.push({ concepto_id: null, concepto_clave: cargo.concepto_clave, concepto_descripcion: cargo.concepto_descripcion, tipo_concepto: "multa", precio_unitario_aplicado: monto, cantidad: 1, subtotal: monto, cargo_pendiente_id: cargo.id });
       total += monto;
     }
 
-    // f) Insertar recibo
-    const { data: recibo, error: reciboErr } = await supabase
-      .from("recibos")
-      .insert({
-        contrato_id:       contratoId,
-        lectura_id:        lectura?.id ?? null,
-        periodo,
-        tipo:              "agua",
-        total:             Math.round(total * 100) / 100,
-        estado:            "pendiente",
-        fecha_inicio_pago: fechaInicioPago ?? null,
-        fecha_vencimiento: fechaLimitePago ?? null,
-      })
-      .select("id")
-      .single();
-
-    if (reciboErr || !recibo) continue;
-
-    // g) Insertar detalle (precios congelados — HYD-19)
-    if (lineas.length > 0) {
-      await supabase.from("detalle_recibo").insert(
-        lineas.map((l) => ({
-          recibo_id:                recibo.id,
-          concepto_id:              l.concepto_id,
-          concepto_clave:           l.concepto_clave,
-          concepto_descripcion:     l.concepto_descripcion,
-          tipo_concepto:            l.tipo_concepto,
-          precio_unitario_aplicado: l.precio_unitario_aplicado,
-          cantidad:                 l.cantidad,
-          subtotal:                 l.subtotal,
-          cargo_pendiente_id:       l.cargo_pendiente_id ?? null,
-        }))
-      );
-    }
-
-    // h) Actualizar monto_facturado en cooperacion_socios
-    for (const upd of coopsActualizadas) {
-      await supabase
-        .from("cooperacion_socios")
-        .update({ monto_facturado: upd.nuevoFacturado, estado: upd.nuevoEstado })
-        .eq("id", upd.id);
-    }
-
-    // i) Marcar cargos_pendientes incluidos como 'aplicado' para evitar doble cobro
-    const cargosIdsEnRecibo = lineas
-      .map((l) => l.cargo_pendiente_id)
-      .filter(Boolean) as string[];
-
-    if (cargosIdsEnRecibo.length > 0) {
-      await supabase
-        .from("cargos_pendientes")
-        .update({ estado: "aplicado" })
-        .in("id", cargosIdsEnRecibo);
-    }
-
-    creados++;
+    plan.push({
+      contratoId,
+      lecturaId:         lectura?.id ?? null,
+      total:             Math.round(total * 100) / 100,
+      lineas,
+      coopsActualizadas,
+      cargosIds:         lineas.map((l) => l.cargo_pendiente_id).filter(Boolean) as string[],
+    });
   }
 
-  return { success: true, creados, existentes: existentesSet.size };
+  if (!plan.length) return { success: true, creados: 0, existentes: existentesConLectura.size };
+
+  // 6. Batch insert: todos los recibos en un solo INSERT
+  const { data: recibosInsertados, error: recibosErr } = await supabase
+    .from("recibos")
+    .insert(
+      plan.map((p) => ({
+        contrato_id:       p.contratoId,
+        lectura_id:        p.lecturaId,
+        periodo,
+        tipo:              "agua",
+        total:             p.total,
+        estado:            "pendiente",
+        fecha_vencimiento: fechaLimitePago ?? null,
+      }))
+    )
+    .select("id, contrato_id");
+
+  console.log(`[recibos] intentando INSERT de ${plan.length} recibos...`);
+
+  if (recibosErr || !recibosInsertados?.length) {
+    console.log(`[recibos] ERROR en INSERT recibos:`, recibosErr?.message, recibosErr?.details, recibosErr?.hint);
+    return { success: false, creados: 0, existentes: existentesConLectura.size, error: recibosErr?.message ?? "Error al insertar recibos." };
+  }
+
+  console.log(`[recibos] recibos insertados exitosamente: ${recibosInsertados.length}`);
+
+  // Mapa contrato_id → recibo_id
+  const reciboIdByContrato: Record<string, string> = {};
+  recibosInsertados.forEach((r: { id: string; contrato_id: string }) => {
+    reciboIdByContrato[r.contrato_id] = r.id;
+  });
+
+  // 7. Batch insert: todos los detalles en bloques de 500
+  const allDetalles = plan.flatMap((p) => {
+    const reciboId = reciboIdByContrato[p.contratoId];
+    if (!reciboId || !p.lineas.length) return [];
+    return p.lineas.map((l) => ({
+      recibo_id:                reciboId,
+      concepto_id:              l.concepto_id,
+      concepto_clave:           l.concepto_clave,
+      concepto_descripcion:     l.concepto_descripcion,
+      tipo_concepto:            l.tipo_concepto,
+      precio_unitario_aplicado: l.precio_unitario_aplicado,
+      cantidad:                 l.cantidad,
+      subtotal:                 l.subtotal,
+      cargo_pendiente_id:       l.cargo_pendiente_id ?? null,
+    }));
+  });
+
+  const CHUNK = 500;
+  for (let i = 0; i < allDetalles.length; i += CHUNK) {
+    await supabase.from("detalle_recibo").insert(allDetalles.slice(i, i + CHUNK));
+  }
+
+  // 8. Batch update cooperacion_socios (paralelo por grupos de 50)
+  const allCoopsUpd = plan.flatMap((p) => p.coopsActualizadas);
+  for (let i = 0; i < allCoopsUpd.length; i += 50) {
+    await Promise.all(
+      allCoopsUpd.slice(i, i + 50).map((upd) =>
+        supabase.from("cooperacion_socios")
+          .update({ monto_facturado: upd.nuevoFacturado, estado: upd.nuevoEstado })
+          .eq("id", upd.id)
+      )
+    );
+  }
+
+  // 9. Batch update cargos_pendientes → 'aplicado'
+  const allCargosIds = plan.flatMap((p) => p.cargosIds);
+  if (allCargosIds.length > 0) {
+    await supabase.from("cargos_pendientes").update({ estado: "aplicado" }).in("id", allCargosIds);
+  }
+
+  return { success: true, creados: recibosInsertados.length, existentes: existentesConLectura.size };
 }
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
@@ -817,20 +910,54 @@ export async function obtenerDatosParaPDF(
     ...new Set((contratosData ?? []).map((c: { citizen_id: string }) => c.citizen_id).filter(Boolean)),
   ] as string[];
 
-  const { data: citizensData } = await supabase
+  const { data: citizensData, error: citizensError } = await supabase
     .from("citizens")
-    .select("id, nombre, apellidos")
+    .select("id, nombre, apellidos, folio, fuente")
     .in("id", citizenIds);
+
+  console.log(`[pdf] citizenIds a consultar: ${citizenIds.length}`, citizenIds.map(id => id.slice(0,8)));
+  console.log(`[pdf] citizensData: ${citizensData?.length ?? 0}`, citizensError ? `ERROR: ${citizensError.message}` : "ok",
+    JSON.stringify((citizensData ?? []).map((c: any) => ({ id: c.id?.slice(0,8), folio: c.folio, fuente: c.fuente }))));
+
+  // Obtener password_temp usando adminClient (bypass RLS — profiles son privados por defecto)
+  const passwordTempSet = new Set<string>();
+  if (citizenIds.length > 0) {
+    const adminClient = createAdminClient();
+    const { data: pd, error: profilesError } = await adminClient
+      .from("profiles")
+      .select("citizen_id, password_temp")
+      .in("citizen_id", citizenIds)
+      .eq("password_temp", true);
+    console.log(`[pdf] profilesData (password_temp=true): ${pd?.length ?? 0}`, profilesError ? `ERROR: ${profilesError.message}` : "ok",
+      JSON.stringify((pd ?? []).map((p: any) => ({ citizen_id: p.citizen_id?.slice(0,8) }))));
+    (pd ?? []).forEach((p: { citizen_id: string; password_temp: boolean }) => {
+      if (p.citizen_id) passwordTempSet.add(p.citizen_id);
+    });
+  }
+  // Fallback: ciudadanos Excel sin perfil vinculado (citizen_id no en profiles aún)
+  const citizensWithProfile = new Set(
+    [...passwordTempSet].map(id => id) // ya contiene los que tienen password_temp=true
+  );
+  (citizensData ?? []).forEach((c: { id: string; fuente?: string }) => {
+    if (c.fuente === "EXCEL" && !citizensWithProfile.has(c.id)) {
+      console.log(`[pdf] fallback EXCEL sin perfil vinculado → citizen ${c.id.slice(0,8)} (${c.folio}) agregado a passwordTempSet`);
+      passwordTempSet.add(c.id);
+    }
+  });
+  console.log(`[pdf] passwordTempSet final: ${passwordTempSet.size}`, [...passwordTempSet].map(id => id.slice(0,8)));
 
   const contratoMap: Record<string, { direccion_suministro: string | null; citizen_id: string }> = {};
   (contratosData ?? []).forEach((c: { id: string; direccion_suministro: string | null; citizen_id: string }) => {
     contratoMap[c.id] = c;
   });
 
-  const citizenMap: Record<string, { nombre: string; apellidos: string }> = {};
-  (citizensData ?? []).forEach((c: { id: string; nombre: string; apellidos: string }) => {
+  const citizenMap: Record<string, { nombre: string; apellidos: string; folio: string }> = {};
+  (citizensData ?? []).forEach((c: { id: string; nombre: string; apellidos: string; folio: string; fuente?: string; auth_user_id?: string | null }) => {
     citizenMap[c.id] = c;
   });
+
+  const bunkerUrl = process.env.BUNKER_URL ?? "";
+  const pagosUrl  = process.env.PAGOS_URL  ?? "";
 
   function periodoALabel(p: string): string {
     const d = new Date(p + "T00:00:00");
@@ -882,6 +1009,10 @@ export async function obtenerDatosParaPDF(
       ? `${citizen.nombre} ${citizen.apellidos}`.trim()
       : "Sin titular";
 
+    const citizenId = contrato?.citizen_id;
+    const pwTemp = contrato ? passwordTempSet.has(contrato.citizen_id) : false;
+    console.log(`[pdf] recibo ${r.id.slice(0,8)}: citizen_id=${citizenId?.slice(0,8) ?? "null"}, folio=${citizen?.folio ?? "null"}, password_temp=${pwTemp}`);
+
     return {
       recibo_id:       r.id,
       mesFacturacion:  periodoALabel(r.periodo),
@@ -900,6 +1031,10 @@ export async function obtenerDatosParaPDF(
       total:           Number(r.total),
       nota:            r.notas ?? "",
       cooperaciones,
+      folio_ciudadano: citizen?.folio,
+      password_temp:   pwTemp,
+      bunker_url:      bunkerUrl || undefined,
+      pagos_url:       pagosUrl  || undefined,
     };
   });
 }

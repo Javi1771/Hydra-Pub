@@ -285,9 +285,12 @@ export async function registrarSocio(
       return { success: false, error: `Error al guardar datos de socio: ${socioDataResult.error.message}` };
     }
 
-    // 6. Marcar contraseña como temporal en profiles
+    // 6. Vincular citizen_id en profiles + marcar contraseña temporal
+    // El trigger handle_new_user ya insertó el profile con solo `id`.
+    // Hacemos un update explícito igual que Bunker para poner citizen_id.
     const { error: profilesError } = await adminClient.from("profiles").upsert({
       id: authUserId,
+      citizen_id: citizenId,
       password_temp: true,
     });
     if (profilesError) {

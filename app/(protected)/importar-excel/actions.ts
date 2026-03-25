@@ -227,17 +227,42 @@ export async function importarDesdeExcel(
         user_metadata: { display_name: "-" },
       });
 
+      let authUserId: string;
+
       if (authError) {
-        // Revertir citizen si falla auth
-        await supabase.from("citizens").delete().eq("id", citizenId);
-        detalles.push({ ciudadano: nombreCompleto, estado: "error", razon: `Error auth: ${authError.message}` });
-        errores++;
-        continue;
+        // Si el email ya existe en auth (importación previa parcial),
+        // reusar el auth user existente en lugar de abortar.
+        const isDuplicateEmail =
+          authError.message.toLowerCase().includes("already registered") ||
+          authError.message.toLowerCase().includes("already been registered") ||
+          authError.message.toLowerCase().includes("email address") ||
+          authError.status === 422;
+
+        if (isDuplicateEmail) {
+          // Buscar el usuario existente por email
+          const { data: existingUsers } = await adminClient.auth.admin.listUsers();
+          const existing = existingUsers?.users?.find((u) => u.email === emailAcceso);
+          if (existing) {
+            authUserId = existing.id;
+          } else {
+            // No se pudo recuperar → revertir usando adminClient (bypasa RLS)
+            await adminClient.from("citizens").delete().eq("id", citizenId);
+            detalles.push({ ciudadano: nombreCompleto, estado: "error", razon: `Error auth (no recuperable): ${authError.message}` });
+            errores++;
+            continue;
+          }
+        } else {
+          // Error diferente → revertir usando adminClient (bypasa RLS)
+          await adminClient.from("citizens").delete().eq("id", citizenId);
+          detalles.push({ ciudadano: nombreCompleto, estado: "error", razon: `Error auth: ${authError.message}` });
+          errores++;
+          continue;
+        }
+      } else {
+        authUserId = authData!.user.id;
       }
 
-      const authUserId = authData.user.id;
-
-      // citizen_roles, user_roles, vincular auth_user_id, profiles en paralelo
+      // citizen_roles, user_roles, profiles en paralelo
       await Promise.all([
         supabase.from("citizen_roles").insert({
           citizen_id: citizenId,
@@ -248,9 +273,9 @@ export async function importarDesdeExcel(
           user_id: authUserId,
           role: "ciudadano",
         }),
-        supabase.from("citizens").update({ auth_user_id: authUserId }).eq("id", citizenId),
         adminClient.from("profiles").upsert({
           id: authUserId,
+          citizen_id: citizenId,
           password_temp: true,
         }),
       ]);

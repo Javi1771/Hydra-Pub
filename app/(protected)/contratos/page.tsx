@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  obtenerSiguienteContrato,
   obtenerEstadisticasContratos,
   obtenerContratos,
   obtenerContratoDetalle,
@@ -64,18 +63,12 @@ export default function ContratosPage() {
 
   // ── Modales ──
   const [modalOpen, setModalOpen]   = useState(false);
-  const [nextContrato, setNextContrato] = useState("");
-  const [actionPending, startAction] = useTransition();
 
   const [verModalContrato, setVerModalContrato] = useState<ContratoDetalle | null>(null);
   const [loadingDetalle, setLoadingDetalle]     = useState<string | null>(null);
 
   const handleOpenModal = useCallback(() => {
-    startAction(async () => {
-      const num = await obtenerSiguienteContrato();
-      setNextContrato(num);
-      setModalOpen(true);
-    });
+    setModalOpen(true);
   }, []);
 
   const handleVerContrato = useCallback(async (id: string) => {
@@ -110,7 +103,7 @@ export default function ContratosPage() {
         </div>
 
         <div className="shrink-0">
-          <Button onClick={handleOpenModal} isLoading={actionPending}>
+          <Button onClick={handleOpenModal}>
             Nuevo contrato
           </Button>
         </div>
@@ -343,7 +336,6 @@ export default function ContratosPage() {
       <RegistroContratoModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        numeroContrato={nextContrato}
         onSuccess={() => cargar(pagina, query)}
       />
 

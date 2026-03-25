@@ -7,6 +7,34 @@ import type {
   EstadisticasLecturas,
 } from '@/types/lecturas';
 
+// ─── Private row types (shapes returned by Supabase select) ───────────────────
+interface ContratoRow {
+  id: string;
+  direccion_suministro: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  citizen_id: string;
+}
+interface CitizenRow {
+  id: string;
+  nombre: string;
+  apellidos: string;
+}
+interface MedidorRow extends Record<string, unknown> {
+  id: string;
+  numero_serie: string;
+  contrato_id: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  ultima_lectura: string | number | null;
+  ultima_lectura_fecha: string | null;
+  activo: boolean;
+}
+interface LecturaRow extends Record<string, unknown> {
+  medidores: { numero_serie: string; contrato_id: string | null } | null;
+  consumo: string | number;
+}
+
 // ─── Tipos de retorno ─────────────────────────────────────────────────────────
 
 export interface LecturaConMedidor {
@@ -69,18 +97,18 @@ async function fetchContratosCiudadanos(
 
   if (!contratosData?.length) return { contratos, ciudadanos };
 
-  const citizenIds = [...new Set(contratosData.map((c: any) => c.citizen_id).filter(Boolean))];
+  const citizenIds = [...new Set((contratosData as ContratoRow[]).map((c) => c.citizen_id).filter(Boolean))];
 
   const { data: citizensData } = await supabase
     .from('citizens')
     .select('id, nombre, apellidos')
     .in('id', citizenIds);
 
-  (citizensData ?? []).forEach((c: any) => {
+  (citizensData as CitizenRow[] ?? []).forEach((c) => {
     ciudadanos[c.id] = `${c.nombre} ${c.apellidos}`.trim();
   });
 
-  contratosData.forEach((c: any) => {
+  (contratosData as ContratoRow[]).forEach((c) => {
     contratos[c.id] = {
       direccion_suministro: c.direccion_suministro ?? '',
       latitud:  c.latitud  ? Number(c.latitud)  : null,
@@ -151,10 +179,10 @@ export async function obtenerMedidoresParaGeo(): Promise<Medidor[]> {
 
   if (error || !data) return [];
 
-  const contratoIds = [...new Set(data.map((m: any) => m.contrato_id).filter(Boolean))] as string[];
+  const contratoIds = [...new Set((data as MedidorRow[]).map((m) => m.contrato_id).filter(Boolean))] as string[];
   const { contratos, ciudadanos } = await fetchContratosCiudadanos(supabase, contratoIds);
 
-  return data.map((m: any) => {
+  return (data as MedidorRow[]).map((m) => {
     const contrato = m.contrato_id ? contratos[m.contrato_id] : null;
     return {
       ...m,
@@ -242,12 +270,12 @@ export async function obtenerLecturasRecientes(
 
   // Enriquecer con contrato + ciudadano
   const contratoIds = [...new Set(
-    data.map((row: any) => row.medidores?.contrato_id).filter(Boolean)
+    (data as LecturaRow[]).map((row) => row.medidores?.contrato_id).filter(Boolean)
   )] as string[];
 
   const { contratos, ciudadanos } = await fetchContratosCiudadanos(supabase, contratoIds);
 
-  return data.map((row: any) => {
+  return (data as LecturaRow[]).map((row) => {
     const medidor  = row.medidores;
     const contrato = medidor?.contrato_id ? contratos[medidor.contrato_id] : null;
     const socio_nombre = contrato ? (ciudadanos[contrato.citizen_id] ?? 'Sin titular') : 'Sin titular';
@@ -294,7 +322,7 @@ export async function obtenerEstadisticasLecturas(): Promise<EstadisticasLectura
         .eq('activo', true),
     ]);
 
-  const consumos        = (mesData ?? []).map((r: any) => Number(r.consumo));
+  const consumos        = (mesData ?? []).map((r: { consumo: string | number }) => Number(r.consumo));
   const consumo_total   = consumos.reduce((a, b) => a + b, 0);
   const consumo_promedio =
     consumos.length > 0 ? consumo_total / consumos.length : 0;

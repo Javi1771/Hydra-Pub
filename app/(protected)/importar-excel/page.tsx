@@ -570,17 +570,32 @@ export default function ImportarExcelPage() {
               <div className="px-4 py-3 border-b border-[var(--panel-border)]">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Detalle de importación</p>
               </div>
-              <div className="overflow-y-auto max-h-[280px]">
+              {resultado.errores > 0 && (
+              <div className="px-4 py-3 border-b border-red-200 dark:border-red-500/20 bg-red-50 dark:bg-red-500/5">
+                <p className="text-xs font-semibold text-red-700 dark:text-red-400 mb-1">
+                  {resultado.errores} registro(s) con error — revisa los detalles abajo
+                </p>
+                <p className="text-xs text-red-600/80 dark:text-red-400/70">
+                  Los errores más comunes son: email duplicado en una importación previa o medidor ya registrado. Puedes volver a importar solo los que fallaron.
+                </p>
+              </div>
+            )}
+            <div className="overflow-y-auto max-h-[320px]">
                 {resultado.detalles.map((d, i) => (
-                  <div key={i} className="flex items-center gap-3 px-4 py-2.5 border-b border-[var(--panel-border)] last:border-0 text-sm">
-                    <span className={`material-symbols-outlined text-[15px] shrink-0
-                      ${d.estado === "importado" ? "text-emerald-500" : d.estado === "error" ? "text-red-500" : "text-slate-400"}`}>
-                      {d.estado === "importado" ? "check_circle" : d.estado === "error" ? "cancel" : "skip_next"}
-                    </span>
-                    <span className="flex-1 text-slate-700 dark:text-slate-300">{d.ciudadano}</span>
-                    {d.folio && <span className="font-mono text-xs text-slate-400">{d.folio}</span>}
-                    {d.tomas_ok != null && <span className="text-xs text-slate-400">{d.tomas_ok} toma(s)</span>}
-                    {d.razon && <span className="text-xs text-red-400 truncate max-w-[180px]">{d.razon}</span>}
+                  <div key={i} className={`px-4 py-2.5 border-b border-[var(--panel-border)] last:border-0 text-sm
+                    ${d.estado === "error" ? "bg-red-50/60 dark:bg-red-500/5" : ""}`}>
+                    <div className="flex items-center gap-3">
+                      <span className={`material-symbols-outlined text-[15px] shrink-0
+                        ${d.estado === "importado" ? "text-emerald-500" : d.estado === "error" ? "text-red-500" : "text-slate-400"}`}>
+                        {d.estado === "importado" ? "check_circle" : d.estado === "error" ? "cancel" : "skip_next"}
+                      </span>
+                      <span className="flex-1 text-slate-700 dark:text-slate-300">{d.ciudadano}</span>
+                      {d.folio && <span className="font-mono text-xs text-slate-400">{d.folio}</span>}
+                      {d.tomas_ok != null && <span className="text-xs text-slate-400">{d.tomas_ok} toma(s)</span>}
+                    </div>
+                    {d.razon && (
+                      <p className="mt-1 ml-6 text-xs text-red-500 dark:text-red-400 break-words">{d.razon}</p>
+                    )}
                   </div>
                 ))}
               </div>

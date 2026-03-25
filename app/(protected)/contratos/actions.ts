@@ -39,28 +39,38 @@ export interface ContratoListItem {
   } | null;
 }
 
-export async function obtenerSiguienteContrato(): Promise<string> {
-  const supabase = await createClient();
+function calcularInicialesContrato(nombre: string, apellidos: string): string {
+  return `${nombre} ${apellidos}`
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .filter(Boolean)
+    .join("");
+}
 
-  // Fetch ALL existing CTR-XXXX numbers to find the true maximum.
-  // This prevents duplicates from gaps or ordering edge cases.
+export async function obtenerSiguienteContratoParaSocio(
+  nombre: string,
+  apellidos: string
+): Promise<string> {
+  const supabase = await createClient();
+  const iniciales = calcularInicialesContrato(nombre, apellidos) || "X";
+
+  // Buscar el consecutivo máximo en TODOS los contratos CTR-* (ambos formatos)
   const { data } = await supabase
     .from("contratos")
     .select("numero_contrato")
     .like("numero_contrato", "CTR-%");
 
-  if (!data || data.length === 0) {
-    return "CTR-0001";
+  let maximo = 0;
+  for (const row of data ?? []) {
+    const match = (row.numero_contrato as string).match(/CTR-(?:[A-Z]+-)?(\d+)/);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > maximo) maximo = n;
+    }
   }
 
-  const numeros = data
-    .map((r) => parseInt((r.numero_contrato as string).replace("CTR-", ""), 10))
-    .filter((n) => !isNaN(n));
-
-  if (numeros.length === 0) return "CTR-0001";
-
-  const maximo = Math.max(...numeros);
-  return `CTR-${String(maximo + 1).padStart(4, "0")}`;
+  return `CTR-${iniciales}-${String(maximo + 1).padStart(6, "0")}`;
 }
 
 export async function buscarSocios(query: string): Promise<SocioBusqueda[]> {

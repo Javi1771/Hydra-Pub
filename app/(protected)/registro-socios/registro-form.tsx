@@ -146,6 +146,7 @@ function CredencialesCard({
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button
           type="button"
+          variant="default"
           className="flex-1 gap-2"
           onClick={() => {
             const el = document.getElementById("credencial-imprimible");
@@ -161,11 +162,11 @@ function CredencialesCard({
           Imprimir credencial
         </Button>
         {onClose ? (
-          <Button type="button" className="flex-1" onClick={onClose}>
+          <Button type="button" variant="outline" className="flex-1" onClick={onClose}>
             Cerrar
           </Button>
         ) : (
-          <Button type="button" className="flex-1" onClick={() => window.location.href = "/registro-socios"}>
+          <Button type="button" variant="outline" className="flex-1" onClick={() => window.location.href = "/registro-socios"}>
             Registrar otro socio
           </Button>
         )}

@@ -9,6 +9,7 @@ import FirmaDigital from "./firma-digital";
 import {
   buscarSocios,
   registrarContrato,
+  obtenerSiguienteContratoParaSocio,
   type SocioBusqueda,
   type ContratoResult,
 } from "./actions";
@@ -19,7 +20,6 @@ import { Alert } from "@/components/ui/alert";
 interface RegistroContratoModalProps {
   open: boolean;
   onClose: () => void;
-  numeroContrato: string;
   onSuccess: () => void;
 }
 
@@ -45,12 +45,13 @@ const inputReadonly =
 export default function RegistroContratoModal({
   open,
   onClose,
-  numeroContrato,
   onSuccess,
 }: RegistroContratoModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<ContratoResult | null>(null);
+  const [numeroContrato, setNumeroContrato] = useState("");
+  const [generandoNumero, setGenerandoNumero] = useState(false);
 
   // Socio search
   const [socioQuery, setSocioQuery] = useState("");
@@ -100,6 +101,12 @@ export default function RegistroContratoModal({
       const next = { ...prev };
       delete next.citizen_id;
       return next;
+    });
+    // Generar número de contrato con las iniciales del socio seleccionado
+    setGenerandoNumero(true);
+    obtenerSiguienteContratoParaSocio(socio.nombre, socio.apellidos).then((num) => {
+      setNumeroContrato(num);
+      setGenerandoNumero(false);
     });
   }, []);
 
@@ -219,6 +226,8 @@ export default function RegistroContratoModal({
       setMapPosition(null);
       setLecturaInicial("0");
       setClientErrors({});
+      setNumeroContrato("");
+      setGenerandoNumero(false);
     }
   }, [open]);
 
@@ -234,7 +243,7 @@ export default function RegistroContratoModal({
         <ModalHeader
           icon="description"
           title="Nuevo Contrato"
-          subtitle={`N° ${numeroContrato}`}
+          subtitle={numeroContrato ? `N° ${numeroContrato}` : "Seleccione un socio para asignar número"}
           onClose={onClose}
           disabled={isPending}
         />
@@ -250,13 +259,88 @@ export default function RegistroContratoModal({
           {/* Section 1: Datos del Contrato */}
           <section className="space-y-4">
             <SectionDivider icon="description" label="Datos del contrato" />
+
+            {/* Socio — va primero porque el número de contrato depende del socio */}
+            {selectedSocio ? (
+              <div className="flex items-center justify-between rounded-xl border border-blue-200 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/20 p-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/50">
+                    <svg className="h-4 w-4 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-slate-900 dark:text-white">
+                      {selectedSocio.nombre} {selectedSocio.apellidos}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Folio: {selectedSocio.folio} | CURP: {selectedSocio.curp}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedSocio(null); setNumeroContrato(""); }}
+                  className="text-xs font-medium text-red-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                >
+                  Cambiar
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Buscar socio (nombre, apellidos, CURP o folio) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  value={socioQuery}
+                  onChange={(e) => handleSocioSearch(e.target.value)}
+                  placeholder="Escriba para buscar..."
+                  className={fieldError("citizen_id") ? inputError : inputNormal}
+                />
+                <FieldError message={fieldError("citizen_id")} />
+                {searchingSocios && (
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
+                    <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
+                    Buscando...
+                  </p>
+                )}
+                {socioResults.length > 0 && (
+                  <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131c2e] shadow-xl">
+                    {socioResults.map((socio) => (
+                      <button
+                        key={socio.id}
+                        type="button"
+                        onClick={() => handleSelectSocio(socio)}
+                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                      >
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-white/[0.08]">
+                          <svg className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                          </svg>
+                        </div>
+                        <div>
+                          <span className="text-sm font-medium text-slate-900 dark:text-white">
+                            {socio.nombre} {socio.apellidos}
+                          </span>
+                          <br />
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {socio.folio} | {socio.curp}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Número de contrato
               </label>
               <input
                 name="numero_contrato"
-                defaultValue={numeroContrato}
+                value={generandoNumero ? "Generando..." : (numeroContrato || "Se generará al seleccionar socio")}
                 readOnly
                 className={inputReadonly}
               />
@@ -342,84 +426,6 @@ export default function RegistroContratoModal({
               label="Foto del medidor"
               accept=".jpg,.jpeg,.png"
             />
-          </section>
-
-          {/* Section 4: Socio */}
-          <section className="space-y-4">
-            <SectionDivider icon="person" label="Vinculación de socio" />
-
-            {selectedSocio ? (
-              <div className="flex items-center justify-between rounded-xl border border-blue-200 dark:border-blue-800/40 bg-blue-50 dark:bg-blue-950/20 p-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 dark:bg-blue-900/50">
-                    <svg className="h-4 w-4 text-blue-600 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-slate-900 dark:text-white">
-                      {selectedSocio.nombre} {selectedSocio.apellidos}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Folio: {selectedSocio.folio} | CURP: {selectedSocio.curp}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSocio(null)}
-                  className="text-xs font-medium text-red-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                >
-                  Cambiar
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Buscar socio (nombre, CURP o folio) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  value={socioQuery}
-                  onChange={(e) => handleSocioSearch(e.target.value)}
-                  placeholder="Escriba para buscar..."
-                  className={fieldError("citizen_id") ? inputError : inputNormal}
-                />
-                <FieldError message={fieldError("citizen_id")} />
-                {searchingSocios && (
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
-                    <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
-                    Buscando...
-                  </p>
-                )}
-                {socioResults.length > 0 && (
-                  <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#131c2e] shadow-xl">
-                    {socioResults.map((socio) => (
-                      <button
-                        key={socio.id}
-                        type="button"
-                        onClick={() => handleSelectSocio(socio)}
-                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.04]"
-                      >
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-white/[0.08]">
-                          <svg className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                          </svg>
-                        </div>
-                        <div>
-                          <span className="text-sm font-medium text-slate-900 dark:text-white">
-                            {socio.nombre} {socio.apellidos}
-                          </span>
-                          <br />
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            {socio.folio} | {socio.curp}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </section>
 
           {/* Section 5: Firma Digital */}
