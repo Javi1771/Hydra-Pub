@@ -284,7 +284,7 @@ export async function obtenerLecturasRecientes(
       ...row,
       numero_serie: medidor?.numero_serie ?? '',
       socio_nombre,
-    } as LecturaConMedidor;
+    } as unknown as LecturaConMedidor;
   });
 }
 

@@ -50,47 +50,6 @@ const DOC_META: Record<TipoDoc, { label: string; icon: string; accentText: strin
 
 const ESTADOS_CIVIL = ["Soltero/a", "Casado/a", "Divorciado/a", "Viudo/a", "Unión libre"];
 
-// ─── SVG Progress Ring ────────────────────────────────────────────────────────
-function ProgressRing({ pct, done, total }: { pct: number; done: number; total: number }) {
-  const r = 34;
-  const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - pct / 100);
-  const color = pct >= 100 ? "#10b981" : pct >= 60 ? "#f59e0b" : "#3b82f6";
-
-  return (
-    <div className="relative flex items-center justify-center shrink-0" style={{ width: 80, height: 80 }}>
-      {/* Ambient glow */}
-      <div
-        className="absolute inset-1 rounded-full blur-xl opacity-25 transition-all duration-700"
-        style={{ background: color }}
-      />
-      <svg width="80" height="80" viewBox="0 0 80 80" className="relative">
-        {/* Track */}
-        <circle cx="40" cy="40" r={r} fill="none"
-          stroke="currentColor" strokeWidth="5.5"
-          className="text-slate-200 dark:text-white/[0.08]" />
-        {/* Progress */}
-        <circle cx="40" cy="40" r={r} fill="none"
-          stroke={color} strokeWidth="5.5"
-          strokeDasharray={circ}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          transform="rotate(-90 40 40)"
-          style={{ transition: "stroke-dashoffset 0.7s cubic-bezier(.4,0,.2,1), stroke 0.5s ease" }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-[14px] font-black leading-none tabular-nums" style={{ color }}>
-          {pct}%
-        </span>
-        <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 tracking-widest uppercase mt-0.5">
-          {done}/{total}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 // ─── Section Accordion Header ─────────────────────────────────────────────────
 type SectionAccent = "cyan" | "amber" | "sky";
 
@@ -169,7 +128,7 @@ function FieldErr({ error }: { error?: string }) {
 
 type UniqueStatus = "idle" | "checking" | "valid" | "duplicate" | "error";
 
-function UniqueMsg({ k, status, msg }: { k: string; status: UniqueStatus; msg: string }) {
+function UniqueMsg({ status, msg }: { status: UniqueStatus; msg: string }) {
   if (status === "checking") return (
     <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
       <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-slate-400" />
@@ -416,7 +375,7 @@ function PersonalSection({
             placeholder="GARL000101HDFXXX00"
             maxLength={18} className={`${inputCls("curp")} font-mono uppercase tracking-widest`} />
           <FieldErr error={fieldErrors["curp"]} />
-          <UniqueMsg k="curp" status={curpStatus} msg={curpMsg} />
+          <UniqueMsg status={curpStatus} msg={curpMsg} />
         </div>
 
         {/* fecha_nacimiento */}
@@ -448,7 +407,7 @@ function PersonalSection({
           <input type="email" value={form.email} onChange={set("email")} onBlur={handleEmailBlur}
             placeholder="juan@ejemplo.com" className={inputCls("email")} />
           <FieldErr error={fieldErrors["email"]} />
-          <UniqueMsg k="email" status={emailStatus} msg={emailMsg} />
+          <UniqueMsg status={emailStatus} msg={emailMsg} />
         </div>
 
         {/* rfc */}
@@ -458,7 +417,7 @@ function PersonalSection({
             placeholder="GARL000101XXX"
             className={`${inputCls("rfc")} font-mono uppercase tracking-widest`} />
           <FieldErr error={fieldErrors["rfc"]} />
-          <UniqueMsg k="rfc" status={rfcStatus} msg={rfcMsg} />
+          <UniqueMsg status={rfcStatus} msg={rfcMsg} />
         </div>
 
         {/* ocupacion */}
@@ -810,10 +769,7 @@ export default function VerSocioModal({ socio, onClose, onDocumentoActualizado }
   const [saveError, setSaveError]           = useState<string | null>(null);
   const [seccion, setSeccion]               = useState<SeccionActiva>("personal");
 
-  if (!socio) return null;
-  const socioId = socio.id;
-
-  // Completion
+  // Completion — debe estar antes de cualquier early return para no violar reglas de hooks
   const completion = useMemo(() => {
     const checks = [
       !!localData.nombre?.trim(),
@@ -829,6 +785,9 @@ export default function VerSocioModal({ socio, onClose, onDocumentoActualizado }
     const done = checks.filter(Boolean).length;
     return { done, total: checks.length, pct: Math.round((done / checks.length) * 100) };
   }, [localData, docUrls]);
+
+  if (!socio) return null;
+  const socioId = socio.id;
 
   const personalDone = [
     !!localData.nombre, !!localData.apellidos, !!localData.curp,
