@@ -122,7 +122,7 @@ export default function RecibosPage() {
   useEffect(() => {
     if (!qrMode || !qrScannedId || loading || cobrando) return;
     const found = recibosFiltrados.find((r) => r.id === qrScannedId);
-    if (found?.estado === "pendiente") setCobrando(found);
+    if (found?.estado === "pendiente" || found?.estado === "vencido") setCobrando(found);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrMode, qrScannedId, recibosFiltrados, loading]);
 
@@ -392,11 +392,29 @@ export default function RecibosPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
-                  {recibosFiltrados.map((recibo) => (
+                  {recibosFiltrados.map((recibo) => {
+                    const esVencido = recibo.estado === "vencido";
+                    return (
                     <Fragment key={recibo.id}>
-                      <tr className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
-                        <td className="px-6 py-3.5 font-medium text-slate-900 dark:text-white">
-                          {recibo.socio_nombre}
+                      <tr
+                        onClick={() => setExpandedId(expandedId === recibo.id ? null : recibo.id)}
+                        className={`transition-colors cursor-pointer ${
+                          esVencido
+                            ? "bg-red-50/60 dark:bg-red-950/20 hover:bg-red-50 dark:hover:bg-red-950/30"
+                            : "hover:bg-slate-50 dark:hover:bg-white/5"
+                        }`}
+                      >
+                        <td className="px-6 py-3.5 font-medium">
+                          <div className="flex items-center gap-2">
+                            {esVencido && (
+                              <span className="material-symbols-outlined text-[15px] text-red-500 dark:text-red-400 shrink-0" title="Recibo vencido">
+                                warning
+                              </span>
+                            )}
+                            <span className={esVencido ? "text-red-700 dark:text-red-300" : "text-slate-900 dark:text-white"}>
+                              {recibo.socio_nombre}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-6 py-3.5 text-slate-500 dark:text-slate-400 max-w-[180px] truncate">
                           {recibo.direccion_suministro || "—"}
@@ -404,7 +422,7 @@ export default function RecibosPage() {
                         <td className="px-6 py-3.5 text-slate-600 dark:text-slate-300 capitalize">
                           {getPeriodoLabel(recibo.periodo)}
                         </td>
-                        <td className="px-6 py-3.5 text-right font-mono font-medium text-slate-900 dark:text-white">
+                        <td className={`px-6 py-3.5 text-right font-mono font-medium ${esVencido ? "text-red-600 dark:text-red-400" : "text-slate-900 dark:text-white"}`}>
                           {formatMXN(recibo.total)}
                         </td>
                         <td className="px-6 py-3.5 text-center">
@@ -415,7 +433,7 @@ export default function RecibosPage() {
                         <td className="px-6 py-3.5 text-slate-500 dark:text-slate-400 text-xs">
                           {formatFechaHora(recibo.fecha_emision)}
                         </td>
-                        <td className="px-6 py-3.5">
+                        <td className="px-6 py-3.5" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-2">
                             <button
                               onClick={() => setExpandedId(expandedId === recibo.id ? null : recibo.id)}
@@ -427,14 +445,18 @@ export default function RecibosPage() {
                               </span>
                             </button>
 
-                            {recibo.estado === "pendiente" && (
+                            {(recibo.estado === "pendiente" || recibo.estado === "vencido") && (
                               <Button
                                 variant="outline"
-                                className="h-8 px-3 text-xs"
+                                className={`h-8 px-3 text-xs ${
+                                  esVencido
+                                    ? "border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                    : ""
+                                }`}
                                 onClick={() => setCobrando(recibo)}
                               >
                                 <span className="material-symbols-outlined text-[16px] mr-1">payments</span>
-                                Cobrar
+                                {esVencido ? "Cobrar (Vencido)" : "Cobrar"}
                               </Button>
                             )}
 
@@ -453,14 +475,15 @@ export default function RecibosPage() {
                       </tr>
 
                       {expandedId === recibo.id && (
-                        <tr className="bg-slate-50/50 dark:bg-white/[0.02]">
+                        <tr className={`${esVencido ? "bg-red-50/30 dark:bg-red-950/10" : "bg-slate-50/50 dark:bg-white/[0.02]"}`}>
                           <td colSpan={7} className="px-8 py-4">
                             <DetalleReciboTable lineas={recibo.detalle_recibo} />
                           </td>
                         </tr>
                       )}
                     </Fragment>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

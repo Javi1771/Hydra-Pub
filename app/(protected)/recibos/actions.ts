@@ -232,6 +232,11 @@ export async function generarRecibosDelPeriodo(
 
   const supabase = await createClient();
 
+  // Marcar como vencido cualquier recibo pendiente cuya fecha de vencimiento ya pasó
+  await supabase.rpc("mark_recibos_vencidos");
+  // También marcar cooperaciones vencidas
+  await supabase.rpc("mark_cooperaciones_vencidas");
+
   const periodoDate     = new Date(periodo + "T00:00:00");
   const periodoFinDate  = new Date(periodoDate.getFullYear(), periodoDate.getMonth() + 1, 1);
   const periodoFin      = periodoFinDate.toISOString().slice(0, 10);
@@ -558,7 +563,7 @@ export async function generarRecibosDelPeriodo(
       .select("contrato_id")
       .eq("periodo", periodoAnterior)
       .eq("tipo", "agua")
-      .eq("estado", "pendiente")
+      .in("estado", ["pendiente", "vencido"])
       .in("contrato_id", conLecturaIds),
 
     supabase.from("cooperacion_socios")
@@ -1033,6 +1038,42 @@ export async function obtenerDatosParaPDF(
       pagos_url:       pagosUrl  || undefined,
     };
   });
+}
+
+/**
+ * Devuelve datos PDF para todos los recibos de agua VENCIDOS de períodos anteriores
+ * a `periodoActual`, marcados con `es_atrasado: true` para mostrar sello rojo en PDF.
+ * Usado en generar-pdf-modal para incluir vencidos junto con el mes corriente.
+ */
+export async function obtenerDatosVencidosParaPDF(
+  periodoActual: string
+): Promise<DatosPDFRecibo[]> {
+  const supabase = await createClient();
+
+  // 1. IDs de recibos vencidos de agua de períodos anteriores
+  const { data: vencidosData } = await supabase
+    .from("recibos")
+    .select("id, periodo")
+    .eq("tipo", "agua")
+    .eq("estado", "vencido")
+    .lt("periodo", periodoActual);
+
+  if (!vencidosData?.length) return [];
+
+  const vencidoIdSet = new Set(vencidosData.map((r: { id: string }) => r.id));
+  const periodos = [...new Set(vencidosData.map((r: { periodo: string }) => r.periodo))] as string[];
+
+  // 2. Para cada período con vencidos, obtener datos PDF y filtrar solo los vencidos
+  const resultados: DatosPDFRecibo[] = [];
+  for (const periodo of periodos) {
+    const datos = await obtenerDatosParaPDF(periodo);
+    const soloVencidos = datos
+      .filter((d) => vencidoIdSet.has(d.recibo_id))
+      .map((d) => ({ ...d, es_atrasado: true }));
+    resultados.push(...soloVencidos);
+  }
+
+  return resultados;
 }
 
 /** Igual que obtenerDatosParaPDF pero para un solo recibo (reimpresión individual). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { useData } from "@/lib/use-data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,13 +11,17 @@ import {
   obtenerSociosPorCooperacion,
   obtenerHistorialPagos,
   obtenerDatosTicketCooperacion,
+  obtenerDesglosePendiente,
   type CooperacionMayor,
   type CooperacionSocioDetalle,
+  type DesgloseCooperacion,
 } from "./actions";
 import { formatMXN, formatFecha, COOPERACION_ESTADO_COLORS } from "@/types/finance";
 import type { EstadoCooperacion } from "@/types/finance";
 import RegistrarPagoModal from "./registrar-pago-modal";
 import { generarTicketCooperacion } from "@/lib/pdf/generar-ticket-cooperacion";
+import { generarAvisoVencimiento } from "@/lib/pdf/generar-aviso-vencimiento";
+import type { DatosAvisoVencimiento } from "@/types/finance";
 import { notify } from "@/lib/notify";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -97,6 +101,14 @@ const FILTROS: { key: FiltroEstado; label: string; icon: string; color: string; 
 
 const PAGE_SIZE = 5;
 
+const TIPO_CONCEPTO_COLOR: Record<string, string> = {
+  cooperacion: "text-teal-600 dark:text-teal-400",
+  multa:       "text-red-500 dark:text-red-400",
+  servicio:    "text-purple-500 dark:text-purple-400",
+  cuota:       "text-amber-500 dark:text-amber-400",
+  consumo:     "text-blue-500 dark:text-blue-400",
+};
+
 function SociosPanel({
   concepto,
   onPagar,
@@ -104,10 +116,13 @@ function SociosPanel({
   concepto: CooperacionMayor;
   onPagar: (socio: CooperacionSocioDetalle) => void;
 }) {
-  const [printingId, setPrintingId] = useState<string | null>(null);
-  const [busqueda, setBusqueda]     = useState("");
-  const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>("todos");
-  const [pagina, setPagina]         = useState(1);
+  const [printingId,    setPrintingId]    = useState<string | null>(null);
+  const [avisoId,       setAvisoId]       = useState<string | null>(null);
+  const [busqueda,      setBusqueda]      = useState("");
+  const [filtroEstado,  setFiltroEstado]  = useState<FiltroEstado>("todos");
+  const [pagina,        setPagina]        = useState(1);
+  const [expandedSocio, setExpandedSocio] = useState<string | null>(null);
+  const [desgloses,     setDesgloses]     = useState<Record<string, DesgloseCooperacion | "loading" | null>>({});
 
   const { data: socios, loading } = useData(
     () => obtenerSociosPorCooperacion(concepto.id),
@@ -140,6 +155,18 @@ function SociosPanel({
     return acc;
   }, {});
 
+  async function handleToggleDesglose(socio: CooperacionSocioDetalle) {
+    if (expandedSocio === socio.id) {
+      setExpandedSocio(null);
+      return;
+    }
+    setExpandedSocio(socio.id);
+    if (desgloses[socio.id] !== undefined) return; // ya cargado o cargando
+    setDesgloses((prev) => ({ ...prev, [socio.id]: "loading" }));
+    const data = await obtenerDesglosePendiente(socio.contrato_id, socio.concepto_id);
+    setDesgloses((prev) => ({ ...prev, [socio.id]: data }));
+  }
+
   async function handleReimprimir(socio: CooperacionSocioDetalle) {
     setPrintingId(socio.id);
     try {
@@ -160,6 +187,49 @@ function SociosPanel({
       notify.error(err instanceof Error ? err.message : "Error al generar el ticket.");
     } finally {
       setPrintingId(null);
+    }
+  }
+
+  async function handleImprimirAviso(socio: CooperacionSocioDetalle) {
+    setAvisoId(socio.id);
+    try {
+      // Asegurarse de tener el desglose (cargarlo si no está en cache)
+      let desglose = desgloses[socio.id];
+      if (desglose === undefined || desglose === "loading") {
+        setDesgloses((prev) => ({ ...prev, [socio.id]: "loading" }));
+        desglose = await obtenerDesglosePendiente(socio.contrato_id, socio.concepto_id);
+        setDesgloses((prev) => ({ ...prev, [socio.id]: desglose as DesgloseCooperacion | null }));
+      }
+
+      const pendiente = Math.round((Number(socio.monto_total) - Number(socio.monto_pagado)) * 100) / 100;
+      const ahora     = new Date();
+      const fmtDate   = (d: Date) =>
+        `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+
+      const datos: DatosAvisoVencimiento = {
+        socio_nombre:      socio.socio_nombre,
+        numero_contrato:   socio.numero_contrato,
+        concepto:          concepto.descripcion,
+        estado:            socio.estado,
+        monto_total:       Number(socio.monto_total),
+        monto_pagado:      Number(socio.monto_pagado),
+        saldo_pendiente:   pendiente,
+        fecha_vencimiento: fmtDate(new Date(socio.fecha_fin + "T00:00:00")),
+        fecha_aviso:       fmtDate(ahora),
+        lineas_desglose:   (desglose && desglose !== "loading")
+          ? desglose.lineas.map((l) => ({
+              descripcion: l.concepto_descripcion,
+              tipo:        l.tipo_concepto,
+              subtotal:    Number(l.subtotal),
+            }))
+          : undefined,
+      };
+
+      await generarAvisoVencimiento(datos);
+    } catch (err: unknown) {
+      notify.error(err instanceof Error ? err.message : "Error al generar el aviso.");
+    } finally {
+      setAvisoId(null);
     }
   }
 
@@ -311,63 +381,181 @@ function SociosPanel({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {sociosPagina.map((socio) => {
-                const pendiente  = Math.round((Number(socio.monto_total) - Number(socio.monto_pagado)) * 100) / 100;
-                const isPagado   = socio.estado === "completado";
-                const isPrinting = printingId === socio.id;
+                const pendiente    = Math.round((Number(socio.monto_total) - Number(socio.monto_pagado)) * 100) / 100;
+                const isPagado     = socio.estado === "completado";
+                const isPrinting   = printingId === socio.id;
+                const isExpanded   = expandedSocio === socio.id;
+                const desglose     = desgloses[socio.id];
+                const tieneMultas  = desglose && desglose !== "loading" &&
+                  desglose.lineas.some((l) => l.tipo_concepto === "multa");
 
                 return (
-                  <tr key={socio.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                    <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">
-                      {socio.socio_nombre}
-                    </td>
-                    <td className="py-2.5 pr-4 text-slate-500 dark:text-slate-400 max-w-[160px] truncate text-xs">
-                      {socio.direccion_suministro || "—"}
-                    </td>
-                    <td className="py-2.5 pr-4 text-right font-mono text-slate-700 dark:text-slate-300">
-                      {formatMXN(socio.monto_total)}
-                    </td>
-                    <td className="py-2.5 pr-4 text-right font-mono text-green-600 dark:text-green-400">
-                      {formatMXN(socio.monto_pagado)}
-                    </td>
-                    <td className="py-2.5 pr-4 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
-                      {isPagado ? "—" : formatMXN(pendiente)}
-                    </td>
-                    <td className="py-2.5 pr-4 text-center">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${COOPERACION_ESTADO_COLORS[socio.estado]}`}>
-                        {ESTADO_LABELS[socio.estado]}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
-                      {formatFecha(socio.fecha_fin)}
-                    </td>
-                    <td className="py-2.5">
-                      {isPagado ? (
-                        <Button
-                          variant="outline"
-                          className="h-8 px-3 text-xs gap-1"
-                          onClick={() => handleReimprimir(socio)}
-                          disabled={isPrinting}
-                          title="Reimprimir ticket de pago"
-                        >
-                          {isPrinting ? (
-                            <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
-                          ) : (
-                            <span className="material-symbols-outlined text-[14px]">print</span>
+                  <Fragment key={socio.id}>
+                    <tr
+                      onClick={!isPagado ? () => handleToggleDesglose(socio) : undefined}
+                      className={`transition-colors ${!isPagado ? "cursor-pointer" : ""} ${isExpanded ? "bg-slate-50 dark:bg-slate-800/60" : "hover:bg-slate-50 dark:hover:bg-slate-800/50"}`}
+                    >
+                      {/* Nombre + botón desglose */}
+                      <td className="py-2.5 pr-4">
+                        <div className="flex items-center gap-1.5">
+                          {!isPagado && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleDesglose(socio)}
+                              title={isExpanded ? "Ocultar desglose" : "Ver desglose del recibo"}
+                              className="shrink-0 flex items-center justify-center h-5 w-5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">
+                                {isExpanded ? "expand_less" : "expand_more"}
+                              </span>
+                            </button>
                           )}
-                          Ticket
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          className="h-8 px-3 text-xs"
-                          onClick={() => onPagar(socio)}
-                        >
-                          <span className="material-symbols-outlined text-[14px] mr-1">payments</span>
-                          Pagar
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
+                          <div>
+                            <span className="block font-medium text-slate-900 dark:text-white">
+                              {socio.socio_nombre}
+                            </span>
+                            {tieneMultas && !isExpanded && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] text-red-500 dark:text-red-400 font-medium">
+                                <span className="material-symbols-outlined text-[11px]">warning</span>
+                                Incluye multas
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-4 text-slate-500 dark:text-slate-400 max-w-[160px] truncate text-xs">
+                        {socio.direccion_suministro || "—"}
+                      </td>
+                      <td className="py-2.5 pr-4 text-right font-mono text-slate-700 dark:text-slate-300">
+                        {formatMXN(socio.monto_total)}
+                      </td>
+                      <td className="py-2.5 pr-4 text-right font-mono text-green-600 dark:text-green-400">
+                        {formatMXN(socio.monto_pagado)}
+                      </td>
+                      <td className="py-2.5 pr-4 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
+                        {isPagado ? "—" : formatMXN(pendiente)}
+                      </td>
+                      <td className="py-2.5 pr-4 text-center">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${COOPERACION_ESTADO_COLORS[socio.estado]}`}>
+                          {ESTADO_LABELS[socio.estado]}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
+                        {formatFecha(socio.fecha_fin)}
+                      </td>
+                      <td className="py-2.5" onClick={(e) => e.stopPropagation()}>
+                        {isPagado ? (
+                          <Button
+                            variant="outline"
+                            className="h-8 px-3 text-xs gap-1"
+                            onClick={() => handleReimprimir(socio)}
+                            disabled={isPrinting}
+                            title="Reimprimir ticket de pago"
+                          >
+                            {isPrinting ? (
+                              <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                            ) : (
+                              <span className="material-symbols-outlined text-[14px]">print</span>
+                            )}
+                            Ticket
+                          </Button>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              variant="outline"
+                              className="h-8 px-3 text-xs"
+                              onClick={() => onPagar(socio)}
+                            >
+                              <span className="material-symbols-outlined text-[14px] mr-1">payments</span>
+                              Pagar
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className={`h-8 px-3 text-xs gap-1 ${
+                                socio.estado === "vencido"
+                                  ? "border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                  : "border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400"
+                              }`}
+                              onClick={() => handleImprimirAviso(socio)}
+                              disabled={avisoId === socio.id}
+                              title="Imprimir aviso de pago"
+                            >
+                              {avisoId === socio.id ? (
+                                <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                              ) : (
+                                <span className="material-symbols-outlined text-[14px]">notification_important</span>
+                              )}
+                              Aviso
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+
+                    {/* ── Fila de desglose expandible ── */}
+                    {isExpanded && (
+                      <tr key={`${socio.id}-desglose`} className="bg-slate-50 dark:bg-slate-800/40">
+                        <td colSpan={8} className="px-4 pb-3 pt-0">
+                          <div className="ml-6 border-l-2 border-slate-200 dark:border-slate-700 pl-4">
+                            {desglose === "loading" ? (
+                              <div className="flex items-center gap-2 py-2 text-xs text-slate-400">
+                                <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                                Cargando desglose...
+                              </div>
+                            ) : desglose === null ? (
+                              <p className="py-2 text-xs text-slate-400 italic">
+                                Sin recibo pendiente registrado para esta cooperación.
+                              </p>
+                            ) : (
+                              <div className="space-y-1 py-1.5">
+                                <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+                                  Desglose del recibo pendiente
+                                  {desglose.fecha_vencimiento && (
+                                    <span className="ml-2 normal-case font-normal">
+                                      · vence {formatFecha(desglose.fecha_vencimiento)}
+                                    </span>
+                                  )}
+                                </p>
+                                {desglose.lineas.map((linea, i) => (
+                                  <div key={i} className="flex items-center justify-between gap-4">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span className={`material-symbols-outlined text-[13px] shrink-0 ${TIPO_CONCEPTO_COLOR[linea.tipo_concepto] ?? "text-slate-400"}`}>
+                                        {linea.tipo_concepto === "multa" ? "gavel" :
+                                         linea.tipo_concepto === "cooperacion" ? "handshake" : "receipt"}
+                                      </span>
+                                      <span className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                                        {linea.concepto_descripcion}
+                                      </span>
+                                      <span className={`shrink-0 text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
+                                        linea.tipo_concepto === "multa"
+                                          ? "bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400"
+                                          : "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400"
+                                      }`}>
+                                        {linea.tipo_concepto}
+                                      </span>
+                                    </div>
+                                    <span className={`shrink-0 text-xs font-mono font-semibold ${
+                                      linea.tipo_concepto === "multa"
+                                        ? "text-red-600 dark:text-red-400"
+                                        : "text-slate-700 dark:text-slate-200"
+                                    }`}>
+                                      {formatMXN(linea.subtotal)}
+                                    </span>
+                                  </div>
+                                ))}
+                                <div className="flex items-center justify-between gap-4 pt-2 mt-1 border-t border-slate-200 dark:border-slate-700">
+                                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Total a cobrar</span>
+                                  <span className="text-sm font-bold font-mono text-slate-900 dark:text-white">
+                                    {formatMXN(desglose.total)}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })}
             </tbody>

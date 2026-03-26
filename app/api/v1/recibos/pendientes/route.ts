@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     let query = supabase
       .from("recibos")
       .select("id, contrato_id, periodo, tipo, total, estado, fecha_emision, fecha_vencimiento")
-      .eq("estado", "pendiente")
+      .in("estado", ["pendiente", "vencido"])
       .eq("tipo", tipo)
       .order("periodo", { ascending: false })
       .range(offset, offset + limit - 1);

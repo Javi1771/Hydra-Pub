@@ -165,7 +165,8 @@ export default function ApiTesterPage() {
   const [cuentaRes,  setCuentaRes]  = useState<ApiResult | null>(null);
   const [cuentaBusy, setCuentaBusy] = useState(false);
 
-  // ── 4. Recibos pendientes ─────────────────────────────────────────────────
+  // ── 4. Recibos por cobrar ─────────────────────────────────────────────────
+  const [pendEstado, setPendEstado] = useState("pendiente");
   const [pendRes,  setPendRes]  = useState<ApiResult | null>(null);
   const [pendBusy, setPendBusy] = useState(false);
 
@@ -257,7 +258,7 @@ export default function ApiTesterPage() {
     setPendBusy(true);
     const qs = new URLSearchParams();
     if (contratoId) qs.set("contrato_id", contratoId);
-    qs.set("estado", "pendiente");
+    qs.set("estado", pendEstado);
     qs.set("limit", "50");
     setPendRes(await api("GET", `/api/ciudadanos/me/recibos?${qs}`, token));
     setPendBusy(false);
@@ -287,7 +288,26 @@ export default function ApiTesterPage() {
 
   async function doTicket() {
     setTktBusy(true);
-    setTktRes(await api("GET", `/api/ciudadanos/me/recibos/${tktId.trim()}/ticket`, token));
+    setTktRes(null);
+    try {
+      const t0  = Date.now();
+      const res = await fetch(`/api/ciudadanos/me/recibos/${tktId.trim()}/ticket`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const dur = Date.now() - t0;
+      if (res.ok) {
+        const blob = await res.blob();
+        const url  = URL.createObjectURL(blob);
+        window.open(url, "_blank");
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+        setTktRes({ status: res.status, ok: true, data: { mensaje: "PDF abierto en nueva pestaña" }, duration: dur });
+      } else {
+        const data = await res.json().catch(() => null);
+        setTktRes({ status: res.status, ok: false, data, duration: dur });
+      }
+    } catch (e: unknown) {
+      setTktRes({ status: 0, ok: false, data: { error: e instanceof Error ? e.message : "Error de red" }, duration: 0 });
+    }
     setTktBusy(false);
   }
 
@@ -448,7 +468,7 @@ export default function ApiTesterPage() {
             <StepBadge label="RESUMEN" />
           </div>
           <p className="text-xs text-slate-400">
-            Pantalla principal: todos los <strong>recibos pendientes</strong> y <strong>cooperaciones por pagar</strong> en una sola llamada.
+            Pantalla principal: todos los <strong>recibos pendientes y vencidos</strong> y <strong>cooperaciones por pagar</strong> (incluyendo vencidas) en una sola llamada.
           </p>
           <ContratoActivo id={contratoId} />
           <Button onClick={doCuenta} disabled={!token || cuentaBusy}>
@@ -457,18 +477,22 @@ export default function ApiTesterPage() {
           <ResultPanel result={cuentaRes} />
         </Card>
 
-        {/* 4. Recibos pendientes rápido */}
+        {/* 4. Recibos por cobrar */}
         <Card>
           <div className="flex items-center gap-2">
             <Badge method="GET" />
-            <code className="text-xs text-slate-600 dark:text-slate-300">/api/ciudadanos/me/recibos?estado=pendiente</code>
+            <code className="text-xs text-slate-600 dark:text-slate-300">/api/ciudadanos/me/recibos?estado={pendEstado}</code>
           </div>
           <p className="text-xs text-slate-400">
-            Lista rápida de todos los recibos pendientes del contrato activo. Devuelve hasta 50.
+            Lista rápida de recibos por cobrar. Usa <strong>vencido</strong> para ver recibos de meses anteriores no pagados — ambos estados son cobrables.
           </p>
           <ContratoActivo id={contratoId} />
+          <Sel label="Estado a consultar" value={pendEstado} onChange={setPendEstado} options={[
+            { value: "pendiente", label: "Pendiente (mes actual)" },
+            { value: "vencido",   label: "Vencido (meses anteriores sin pagar)" },
+          ]} />
           <Button onClick={doPendientes} disabled={!token || pendBusy}>
-            {pendBusy ? spinner : run} Ver pendientes
+            {pendBusy ? spinner : run} Ver recibos
           </Button>
           <ResultPanel result={pendRes} />
         </Card>
@@ -481,7 +505,7 @@ export default function ApiTesterPage() {
             <StepBadge label="PAGAR" />
           </div>
           <p className="text-xs text-slate-400">
-            Registra el pago de un recibo pendiente. Incluye la referencia del procesador de pagos.
+            Registra el pago de un recibo <strong>pendiente o vencido</strong>. Incluye la referencia del procesador de pagos.
           </p>
           <Grid2>
             <Field label="recibo_id (UUID) *">
@@ -552,7 +576,7 @@ export default function ApiTesterPage() {
             <StepBadge label="TICKET" />
           </div>
           <p className="text-xs text-slate-400">
-            Ticket de pago de un recibo <strong>ya cobrado</strong>. Obtén el <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">recibo_id</code> del historial.
+            Ticket de pago de un recibo <strong>ya cobrado</strong>. Devuelve el <strong>PDF con nuestro diseño</strong> — abre directo en nueva pestaña. Obtén el <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">recibo_id</code> del historial.
           </p>
           <Field label="recibo_id (UUID) *">
             <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" value={tktId}
@@ -580,7 +604,7 @@ export default function ApiTesterPage() {
             <code className="text-xs text-slate-600 dark:text-slate-300">/api/ciudadanos/me/cooperaciones</code>
           </div>
           <p className="text-xs text-slate-400">
-            Por defecto muestra solo las activas (pendiente y parcial). Cambia el estado para ver el historial completo.
+            Por defecto muestra las activas (pendiente, parcial y vencida). Cambia el estado para ver el historial completo.
           </p>
           <ContratoActivo id={contratoId} />
           <Sel label="Estado" value={coopEstado} onChange={setCoopEstado} options={[

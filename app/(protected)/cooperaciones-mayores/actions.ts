@@ -48,6 +48,19 @@ export interface RegistrarPagoInput {
   comprobante_url?: string;
 }
 
+export interface LineaDesglose {
+  concepto_descripcion: string;
+  tipo_concepto: string;
+  subtotal: string;
+}
+
+export interface DesgloseCooperacion {
+  recibo_id: string;
+  total: string;
+  fecha_vencimiento: string | null;
+  lineas: LineaDesglose[];
+}
+
 // ─── Private row types (Supabase raw results) ─────────────────────────────────
 
 interface ConceptoRow {
@@ -582,6 +595,64 @@ export async function obtenerDatosTicketCooperacion(
       fecha: new Date(h.created_at).toLocaleDateString("es-MX", {
         day: "2-digit", month: "2-digit", year: "numeric",
       }),
+    })),
+  };
+}
+
+/**
+ * Devuelve el desglose de líneas del recibo pendiente de cooperación
+ * de un socio específico (cooperacion_socios). Útil para mostrar
+ * cuánto corresponde a la cooperación y cuánto a multas por atraso.
+ */
+export async function obtenerDesglosePendiente(
+  contrato_id: string,
+  concepto_id: string,
+): Promise<DesgloseCooperacion | null> {
+  const supabase = await createClient();
+
+  // 1. Buscar recibos cooperacion pendientes de este contrato
+  const { data: recibos } = await supabase
+    .from("recibos")
+    .select("id, total, fecha_vencimiento")
+    .eq("contrato_id", contrato_id)
+    .eq("tipo", "cooperacion")
+    .eq("estado", "pendiente")
+    .order("created_at", { ascending: false });
+
+  if (!recibos?.length) return null;
+
+  const reciboIds = (recibos as { id: string; total: string; fecha_vencimiento: string | null }[])
+    .map((r) => r.id);
+
+  // 2. Encontrar cuál de esos recibos corresponde a este concepto
+  const { data: match } = await supabase
+    .from("detalle_recibo")
+    .select("recibo_id")
+    .eq("concepto_id", concepto_id)
+    .in("recibo_id", reciboIds)
+    .maybeSingle();
+
+  const reciboId = (match as { recibo_id: string } | null)?.recibo_id ?? reciboIds[0];
+  const recibo   = (recibos as { id: string; total: string; fecha_vencimiento: string | null }[])
+    .find((r) => r.id === reciboId);
+
+  if (!recibo) return null;
+
+  // 3. Obtener todas las líneas de ese recibo
+  const { data: lineas } = await supabase
+    .from("detalle_recibo")
+    .select("concepto_descripcion, tipo_concepto, subtotal")
+    .eq("recibo_id", reciboId)
+    .order("tipo_concepto");
+
+  return {
+    recibo_id:        reciboId,
+    total:            recibo.total,
+    fecha_vencimiento: recibo.fecha_vencimiento,
+    lineas: (lineas ?? []).map((l) => ({
+      concepto_descripcion: (l as { concepto_descripcion: string }).concepto_descripcion,
+      tipo_concepto:        (l as { tipo_concepto: string }).tipo_concepto,
+      subtotal:             (l as { subtotal: string }).subtotal,
     })),
   };
 }

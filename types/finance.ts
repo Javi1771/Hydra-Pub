@@ -221,6 +221,8 @@ export interface DatosPDFRecibo {
   password_temp?:   boolean;   // si true, mostrar sección de primer acceso en PDF
   bunker_url?:      string;    // process.env.BUNKER_URL
   pagos_url?:       string;    // process.env.PAGOS_URL
+  // Marcador de recibo vencido para PDF masivo
+  es_atrasado?:     boolean;   // si true, mostrar sello VENCIDO en el PDF
 }
 
 /** Configuración de fechas de pago para el PDF (ingresada por el admin). */
@@ -254,6 +256,26 @@ export interface DatosTicketCooperacion {
   fecha_pago:            string;          // formatted "DD/MM/YYYY HH:MM"
   notas?:                string;
   historial?:            { monto: number; fecha: string }[];
+}
+
+// ─── Aviso de Vencimiento de Cooperación ─────────────────────────────────────
+
+/**
+ * Datos para imprimir el aviso en rojo de una cooperación vencida/pendiente.
+ * Generado en el cliente desde cooperaciones-mayores/page.tsx usando datos
+ * ya cargados (CooperacionSocioDetalle + DesgloseCooperacion).
+ */
+export interface DatosAvisoVencimiento {
+  socio_nombre:      string;
+  numero_contrato:   string;
+  concepto:          string;         // descripcion del concepto
+  estado:            EstadoCooperacion;
+  monto_total:       number;
+  monto_pagado:      number;
+  saldo_pendiente:   number;
+  fecha_vencimiento: string;         // formatted "DD/MM/YYYY"
+  fecha_aviso:       string;         // formatted "DD/MM/YYYY"
+  lineas_desglose?:  { descripcion: string; tipo: string; subtotal: number }[];
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

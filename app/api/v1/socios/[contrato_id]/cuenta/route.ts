@@ -68,7 +68,7 @@ export async function GET(
       .select("id, periodo, total, estado, fecha_emision, fecha_vencimiento, detalle_recibo(*)")
       .eq("contrato_id", contrato_id)
       .eq("tipo", "agua")
-      .eq("estado", "pendiente")
+      .in("estado", ["pendiente", "vencido"])
       .order("periodo", { ascending: false });
 
     const recibos_agua = (recibosRaw ?? []).map((r: any) => ({
@@ -96,7 +96,7 @@ export async function GET(
         conceptos_cargo!inner(clave, descripcion, precio)
       `)
       .eq("contrato_id", contrato_id)
-      .in("estado", ["pendiente", "parcial"])
+      .in("estado", ["pendiente", "parcial", "vencido"])
       .order("fecha_fin");
 
     const cooperaciones = (coopsRaw ?? []).map((cs: any) => {

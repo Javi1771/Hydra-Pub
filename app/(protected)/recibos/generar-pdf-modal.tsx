@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/modal";
 import {
   obtenerDatosParaPDF,
+  obtenerDatosVencidosParaPDF,
   generarRecibosDelPeriodo,
   guardarConfigPeriodo,
   obtenerConfigPeriodo,
@@ -224,12 +225,15 @@ export default function GenerarPDFModal({ open, onClose, onSuccess }: Props) {
         setError(`Error al crear recibos en BD: ${genResult.error}`);
         return;
       }
-      const recibos = await obtenerDatosParaPDF(periodo);
-      if (!recibos.length) {
+      const [recibos, recibosVencidos] = await Promise.all([
+        obtenerDatosParaPDF(periodo),
+        obtenerDatosVencidosParaPDF(periodo),
+      ]);
+      if (!recibos.length && !recibosVencidos.length) {
         setError("No se encontraron recibos para el periodo. Verifica que existan lecturas registradas.");
         return;
       }
-      await generarRecibosPDF(recibos, configToPayload(cfg));
+      await generarRecibosPDF([...recibos, ...recibosVencidos], configToPayload(cfg));
       onSuccess?.(genResult.creados);
       onClose();
     }

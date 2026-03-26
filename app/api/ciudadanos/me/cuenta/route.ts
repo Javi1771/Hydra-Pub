@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
         .select("id, periodo, total, estado, fecha_emision, fecha_vencimiento, detalle_recibo(*)")
         .eq("contrato_id", contrato_id)
         .eq("tipo", "agua")
-        .eq("estado", "pendiente")
+        .in("estado", ["pendiente", "vencido"])
         .order("periodo", { ascending: false }),
       supabase
         .from("cooperacion_socios")
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
           conceptos_cargo!inner(clave, descripcion, precio)
         `)
         .eq("contrato_id", contrato_id)
-        .in("estado", ["pendiente", "parcial"])
+        .in("estado", ["pendiente", "parcial", "vencido"])
         .order("fecha_fin"),
     ]);
 

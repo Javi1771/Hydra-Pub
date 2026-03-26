@@ -3,7 +3,7 @@
  * Generador de recibos basado en coordenadas de diseño validadas.
  */
 
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts, degrees } from "pdf-lib";
 import QRCode from "qrcode";
 import type { DatosPDFRecibo, ConfigPagoPDF } from "@/types/finance";
 
@@ -258,6 +258,31 @@ export async function generarRecibosPDF(
           maxWidth: aw - pad * 2,
           lineHeight: 5.5,
         });
+      }
+
+      // ── Marca de agua VENCIDO (detrás del contenido) ─────────────────────
+      if (recibo.es_atrasado) {
+        const wText    = "VENCIDO";
+        const wSize    = 78;
+        const wOpacity = 0.26;
+        const wColor   = rgb(0.82, 0.04, 0.04);
+        const wAngle   = degrees(42);
+        // Dos copias por página: izquierda y derecha
+        const copias = [
+          { x: 44,  y: 488 },
+          { x: 328, y: 488 },
+        ];
+        for (const pos of copias) {
+          plantillaPage.drawText(wText, {
+            x:       pos.x,
+            y:       pos.y,
+            size:    wSize,
+            font:    fontBold,
+            color:   wColor,
+            opacity: wOpacity,
+            rotate:  wAngle,
+          });
+        }
       }
 
       // Dibujar textos siguiendo tu configuración demo
