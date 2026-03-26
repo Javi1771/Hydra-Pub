@@ -216,7 +216,7 @@ function SociosPanel({
         saldo_pendiente:   pendiente,
         fecha_vencimiento: fmtDate(new Date(socio.fecha_fin + "T00:00:00")),
         fecha_aviso:       fmtDate(ahora),
-        lineas_desglose:   (desglose && desglose !== "loading")
+        lineas_desglose:   (desglose)
           ? desglose.lineas.map((l) => ({
               descripcion: l.concepto_descripcion,
               tipo:        l.tipo_concepto,

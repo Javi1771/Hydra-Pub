@@ -731,6 +731,8 @@ export default function TomarLecturaModal({
                 )}
               </div>
 
+              
+
               {errorGuardar && <Alert variant="error">{errorGuardar}</Alert>}
 
               <div className="flex items-center gap-3 pt-4 border-t border-slate-100 dark:border-white/[0.06]">
