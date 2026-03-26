@@ -116,6 +116,7 @@ export function DocumentUpload({
 
           {preview.type === "image" ? (
             <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={preview.url}
                 alt={`Vista previa de ${label}`}
