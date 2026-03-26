@@ -23,8 +23,9 @@ export function SidebarShell({ usuario }: SidebarShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
 
-  // Cerrar sidebar en mobile al navegar
+  // Cerrar sidebar en mobile al navegar — setState intencional al cambiar pathname
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
   }, [pathname]);
 
