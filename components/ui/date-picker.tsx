@@ -40,15 +40,16 @@ interface ColProps {
 }
 
 function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, flex = "flex-1" }: ColProps) {
-  const elRef      = useRef<HTMLDivElement>(null);
-  const bounceRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const snapping   = useRef(false);
-  const userScroll = useRef(false);
+  const elRef       = useRef<HTMLDivElement>(null);
+  const bounceRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userScroll  = useRef(false);
+  // Briefly true after settle() fires onSelect, cleared after React re-renders.
+  // Prevents useEffect([selected]) from re-snapping to the same position we just settled on.
+  const justSettled = useRef(false);
 
-  // Live index — updates in real-time during scroll for immediate visual feedback
   const [visualIdx, setVisualIdx] = useState(() => Math.max(0, items.indexOf(selected)));
 
-  // Stable refs so listeners registered once always see fresh values without re-registering
+  // Stable refs — listeners registered once always see fresh values
   const itemsRef    = useRef(items);
   const selectedRef = useRef(selected);
   const onSelectRef = useRef(onSelect);
@@ -56,65 +57,59 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
   selectedRef.current = selected;
   onSelectRef.current = onSelect;
 
-  const snapTo = useCallback((idx: number, behavior: ScrollBehavior = "smooth") => {
-    const el = elRef.current;
-    if (!el) return;
-    snapping.current = behavior !== ("instant" as ScrollBehavior);
-    el.scrollTo({ top: idx * ITEM_H, behavior });
-    if (behavior === ("instant" as ScrollBehavior)) snapping.current = false;
-  }, []);
-
-  // Mount: instant scroll to selected item (no animation, no snap flag)
+  // Mount: instant scroll, no animation
   useEffect(() => {
     const i = itemsRef.current.indexOf(selectedRef.current);
     const idx = i >= 0 ? i : 0;
     setVisualIdx(idx);
-    snapTo(idx, "instant" as ScrollBehavior);
+    elRef.current?.scrollTo({ top: idx * ITEM_H, behavior: "instant" as ScrollBehavior });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // External value change (CURP auto-fill, month-change day clamping, etc.)
   useEffect(() => {
-    if (userScroll.current) return;
+    // Skip while user is scrolling OR immediately after settle() to avoid re-snap loop
+    if (userScroll.current || justSettled.current) return;
     const i = items.indexOf(selected);
     if (i < 0) return;
     setVisualIdx(i);
     const el = elRef.current;
-    // Already at the right position — skip to avoid setting snapping=true unnecessarily
-    if (el && Math.abs(el.scrollTop - i * ITEM_H) <= 1) return;
-    snapTo(i, "smooth");
-  }, [selected, items, snapTo]);
+    if (el && Math.abs(el.scrollTop - i * ITEM_H) <= 1) return; // already there
+    el?.scrollTo({ top: i * ITEM_H, behavior: "smooth" });
+  }, [selected, items]);
 
-  // settle() reads state via refs — safe to memoize with empty deps
+  // All state read via refs — stable, registered once, never causes re-registration
   const settle = useCallback(() => {
     if (bounceRef.current) { clearTimeout(bounceRef.current); bounceRef.current = null; }
     userScroll.current = false;
-    snapping.current   = false;
     const el = elRef.current;
     if (!el) return;
     const its     = itemsRef.current;
     const raw     = Math.round(el.scrollTop / ITEM_H);
     const clamped = Math.max(0, Math.min(raw, its.length - 1));
     setVisualIdx(clamped);
-    // Correction snap only needed for debounce-fallback path (CSS snap already settled by scrollend)
+    // Correction snap for debounce-fallback path (scrollend path is already snapped by CSS)
     if (Math.abs(el.scrollTop - clamped * ITEM_H) > 1) {
-      snapping.current = true;
       el.scrollTo({ top: clamped * ITEM_H, behavior: "smooth" });
     }
-    if (its[clamped] !== selectedRef.current) onSelectRef.current(its[clamped]);
-  }, []); // no external deps — all accessed via refs
+    if (its[clamped] !== selectedRef.current) {
+      // Set justSettled BEFORE onSelect so the resulting useEffect sees it as true
+      justSettled.current = true;
+      onSelectRef.current(its[clamped]);
+      // Clear after React has processed the state update (useEffect runs before setTimeout)
+      setTimeout(() => { justSettled.current = false; }, 0);
+    }
+  }, []);
 
-  // Register scroll + scrollend once. No re-registration on every render.
+  // Register scroll + scrollend once
   useEffect(() => {
     const el = elRef.current;
     if (!el) return;
     const onScroll = () => {
-      if (snapping.current) return;
       userScroll.current = true;
       const raw = Math.round(el.scrollTop / ITEM_H);
       setVisualIdx(Math.max(0, Math.min(raw, itemsRef.current.length - 1)));
       if (bounceRef.current) clearTimeout(bounceRef.current);
-      // Debounce fallback for browsers without scrollend (220ms > typical inertia)
       bounceRef.current = setTimeout(() => { if (userScroll.current) settle(); }, 220);
     };
     el.addEventListener("scroll",    onScroll, { passive: true });
@@ -123,10 +118,7 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
       el.removeEventListener("scroll",    onScroll);
       el.removeEventListener("scrollend", settle);
     };
-  }, [settle]); // settle is stable (empty-dep useCallback)
-
-  // Cancel any in-progress programmatic snap when user interacts (wheel or touch/click)
-  const cancelSnap = useCallback(() => { snapping.current = false; }, []);
+  }, [settle]);
 
   const fmt = format ?? ((v: number) => String(v).padStart(2, "0"));
 
@@ -142,14 +134,9 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
       {/* Drum scroll */}
       <div
         ref={elRef}
-        onPointerDown={disabled ? undefined : cancelSnap}
-        onWheel={disabled ? undefined : cancelSnap}
         style={{
           height: (PAD * 2 + 1) * ITEM_H,
           overflowY: disabled ? "hidden" : "scroll",
-          // scrollSnapAlign:"center" on items gives snap points at i*ITEM_H,
-          // matching JS logic exactly. "start" was wrong (offset by PAD*ITEM_H)
-          // causing rebound near first/last items.
           scrollSnapType: "y mandatory",
           scrollbarWidth: "none",
         } as React.CSSProperties}
@@ -164,7 +151,7 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
               onClick={() => {
                 if (!disabled) {
                   setVisualIdx(i);
-                  snapTo(i, "smooth");
+                  elRef.current?.scrollTo({ top: i * ITEM_H, behavior: "smooth" });
                   onSelect(val);
                 }
               }}
