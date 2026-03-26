@@ -28,6 +28,16 @@ export interface PagoCooperacionResult {
   success: boolean;
   error?: string;
   recibo_id?: string;
+  es_pago_completo?: boolean;
+}
+
+export interface HistorialPago {
+  id: string;
+  recibo_id: string | null;
+  monto: number;
+  metodo_pago: MetodoPago;
+  created_at: string;
+  notas: string | null;
 }
 
 export interface RegistrarPagoInput {
@@ -36,6 +46,61 @@ export interface RegistrarPagoInput {
   metodo_pago: MetodoPago;
   notas?: string;
   comprobante_url?: string;
+}
+
+// ─── Private row types (Supabase raw results) ─────────────────────────────────
+
+interface ConceptoRow {
+  id: string;
+  clave: string;
+  descripcion: string;
+  precio: string;
+  duracion_meses: number | null;
+  fecha_inicio_cobro: string | null;
+}
+
+interface SocioResumenRow {
+  concepto_id: string;
+  estado: string;
+  monto_total: string;
+  monto_pagado: string;
+}
+
+interface ContratoRow {
+  id: string;
+  numero_contrato: string;
+  direccion_suministro: string | null;
+  citizen_id: string | null;
+}
+
+interface CitizenRow {
+  id: string;
+  nombre: string | null;
+  apellidos: string | null;
+}
+
+interface ConceptoCargoJoined {
+  clave: string;
+  descripcion: string;
+  tipo: string;
+  precio: string;
+}
+
+interface PagoHistorialRow {
+  id: string;
+  recibo_id: string | null;
+  monto: string;
+  metodo_pago: string;
+  created_at: string;
+  notas: string | null;
+}
+
+interface PagoCooperacionRow {
+  id: string;
+  monto: string;
+  metodo_pago: string;
+  created_at: string;
+  notas: string | null;
 }
 
 // ─── Queries ──────────────────────────────────────────────────────────────────
@@ -57,7 +122,8 @@ export async function obtenerCooperacionesMayores(): Promise<CooperacionMayor[]>
 
   if (error || !conceptos?.length) return [];
 
-  const conceptoIds = conceptos.map((c: any) => c.id as string);
+  const rows = conceptos as ConceptoRow[];
+  const conceptoIds = rows.map((c) => c.id);
 
   const { data: sociosRows } = await supabase
     .from("cooperacion_socios")
@@ -71,7 +137,7 @@ export async function obtenerCooperacionesMayores(): Promise<CooperacionMayor[]>
     monto_pagado_global: number;
   }> = {};
 
-  (sociosRows ?? []).forEach((row: any) => {
+  (sociosRows as SocioResumenRow[] ?? []).forEach((row) => {
     if (!resumenMap[row.concepto_id]) {
       resumenMap[row.concepto_id] = {
         total_socios: 0,
@@ -87,7 +153,7 @@ export async function obtenerCooperacionesMayores(): Promise<CooperacionMayor[]>
     r.monto_pagado_global += Number(row.monto_pagado);
   });
 
-  return conceptos.map((c: any) => {
+  return rows.map((c) => {
     const r = resumenMap[c.id] ?? {
       total_socios: 0,
       socios_completados: 0,
@@ -109,53 +175,106 @@ export async function obtenerCooperacionesMayores(): Promise<CooperacionMayor[]>
   });
 }
 
+/** Divide un array en chunks de tamaño `size` para evitar URLs largas en PostgREST. */
+function chunks<T>(arr: T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) result.push(arr.slice(i, i + size));
+  return result;
+}
+
 /**
  * Devuelve los socios asignados a una cooperación mayor con datos del contrato y ciudadano.
+ * Usa 3 queries separadas con chunking (máx. 200 IDs por IN) para evitar el límite de URL
+ * de PostgREST (~37 KB con 1000 UUIDs).
  */
 export async function obtenerSociosPorCooperacion(
   concepto_id: string
 ): Promise<CooperacionSocioDetalle[]> {
   const supabase = await createClient();
 
+  console.log(`[obtenerSociosPorCooperacion] concepto_id=${concepto_id}`);
+
+  // 1. Obtener todos los socios de esta cooperación
   const { data: socios, error } = await supabase
     .from("cooperacion_socios")
     .select("*")
     .eq("concepto_id", concepto_id)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .limit(10000);
 
-  if (error || !socios?.length) return [];
+  if (error) {
+    console.error("[obtenerSociosPorCooperacion] Error socios:", error.message);
+    return [];
+  }
 
-  const contratoIds = [...new Set(socios.map((s: any) => s.contrato_id as string))];
+  console.log(`[obtenerSociosPorCooperacion] socios encontrados: ${socios?.length ?? 0}`);
+  if (!socios?.length) return [];
 
-  const { data: contratosData } = await supabase
-    .from("contratos")
-    .select("id, numero_contrato, direccion_suministro, citizen_id")
-    .in("id", contratoIds);
+  const socioRows = socios as import("@/types/finance").CooperacionSocio[];
 
+  // 2. Obtener contratos en chunks de 200 (evita URL > 7.5 KB por chunk)
+  const contratoIds = [...new Set(socioRows.map((s) => s.contrato_id))];
+  console.log(`[obtenerSociosPorCooperacion] contratoIds únicos: ${contratoIds.length}`);
+
+  const contratosData: ContratoRow[] = [];
+  for (const chunk of chunks(contratoIds, 200)) {
+    const { data, error: e } = await supabase
+      .from("contratos")
+      .select("id, numero_contrato, direccion_suministro, citizen_id")
+      .in("id", chunk);
+    if (e) console.error("[obtenerSociosPorCooperacion] Error contratos chunk:", e.message);
+    if (data) contratosData.push(...(data as ContratoRow[]));
+  }
+  console.log(`[obtenerSociosPorCooperacion] contratos obtenidos: ${contratosData.length}`);
+
+  // 3. Obtener ciudadanos en chunks de 200
   const citizenIds = [
-    ...new Set((contratosData ?? []).map((c: any) => c.citizen_id).filter(Boolean)),
-  ] as string[];
+    ...new Set(contratosData.map((c) => c.citizen_id).filter((id): id is string => !!id)),
+  ];
+  console.log(`[obtenerSociosPorCooperacion] citizenIds únicos: ${citizenIds.length}`);
 
-  const { data: citizensData } = await supabase
-    .from("citizens")
-    .select("id, nombre, apellidos")
-    .in("id", citizenIds);
+  const citizensData: CitizenRow[] = [];
+  for (const chunk of chunks(citizenIds, 200)) {
+    const { data, error: e } = await supabase
+      .from("citizens")
+      .select("id, nombre, apellidos")
+      .in("id", chunk);
+    if (e) console.error("[obtenerSociosPorCooperacion] Error citizens chunk:", e.message);
+    if (data) citizensData.push(...(data as CitizenRow[]));
+  }
+  console.log(`[obtenerSociosPorCooperacion] ciudadanos obtenidos: ${citizensData.length}`);
 
+  // 4. Construir mapas para lookup O(1)
   const ciudadanosMap: Record<string, string> = {};
-  (citizensData ?? []).forEach((c: any) => {
-    ciudadanosMap[c.id] = `${c.nombre} ${c.apellidos}`.trim();
+  citizensData.forEach((c) => {
+    ciudadanosMap[c.id] = `${c.nombre ?? ""} ${c.apellidos ?? ""}`.trim() || "Sin nombre";
   });
 
   const contratosMap: Record<string, { direccion: string; citizen_id: string; numero: string }> = {};
-  (contratosData ?? []).forEach((c: any) => {
+  contratosData.forEach((c) => {
     contratosMap[c.id] = {
       direccion:  c.direccion_suministro ?? "",
-      citizen_id: c.citizen_id,
+      citizen_id: c.citizen_id ?? "",
       numero:     c.numero_contrato ?? "",
     };
   });
 
-  return socios.map((s: any) => {
+  // Log primeros 3 para depuración
+  socioRows.slice(0, 3).forEach((s, i) => {
+    const ctr = contratosMap[s.contrato_id];
+    const nom = ctr ? (ciudadanosMap[ctr.citizen_id] ?? "NO ENCONTRADO") : "SIN CONTRATO";
+    console.log(`[obtenerSociosPorCooperacion] [${i}] contrato_id=${s.contrato_id}  nombre="${nom}"`);
+  });
+
+  const sinTitular = socioRows.filter((s) => {
+    const ctr = contratosMap[s.contrato_id];
+    return !ctr || !ciudadanosMap[ctr.citizen_id];
+  }).length;
+  if (sinTitular > 0) {
+    console.warn(`[obtenerSociosPorCooperacion] ${sinTitular} socios sin titular (citizen_id null o no encontrado)`);
+  }
+
+  return socioRows.map((s) => {
     const contrato = contratosMap[s.contrato_id];
     return {
       ...s,
@@ -204,110 +323,72 @@ export async function registrarPagoCooperacion(
   const pendiente =
     Math.round((Number(coopSocio.monto_total) - Number(coopSocio.monto_pagado)) * 100) / 100;
 
-  // Cooperaciones >= $1,000: pago en una sola exhibición
-  const esMayor = Number(coopSocio.monto_total) >= 1000;
-  if (esMayor && Math.abs(input.monto - pendiente) > 0.01) {
+  if (input.monto > pendiente + 0.01) {
     return {
       success: false,
-      error: `Esta cooperación debe pagarse en una sola exhibición. El monto debe ser exactamente ${new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(pendiente)}.`,
+      error: `El monto no puede superar el saldo pendiente (${new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(pendiente)}).`,
     };
   }
 
-  if (input.monto > pendiente) {
-    return {
-      success: false,
-      error: `El monto no puede superar el saldo pendiente ($${pendiente.toFixed(2)}).`,
-    };
-  }
-
-  const concepto = coopSocio.conceptos_cargo as any;
+  const concepto = coopSocio.conceptos_cargo as ConceptoCargoJoined;
   const ahora    = new Date().toISOString();
   const periodo  = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     .toISOString()
     .slice(0, 10);
 
-  // Buscar si ya existe un recibo pendiente para esta cooperación (creado al asignar)
-  // Step 1: recibos pendientes de tipo cooperacion para este contrato
-  const { data: recibosPendientes } = await supabase
+  // Calcular nuevo estado ANTES de crear el recibo
+  const nuevoPagado    = Math.round((Number(coopSocio.monto_pagado) + input.monto) * 100) / 100;
+  const nuevoFacturado = Math.round((Number(coopSocio.monto_facturado) + input.monto) * 100) / 100;
+  const esCompleto     = nuevoPagado >= Number(coopSocio.monto_total);
+  const nuevoEstado    = esCompleto ? "completado" : "parcial";
+
+  // Crear un recibo PAGADO para este pago individual (sirve como ticket/comprobante)
+  const { data: pagoRecibo, error: reciboError } = await supabase
     .from("recibos")
+    .insert({
+      contrato_id:     coopSocio.contrato_id,
+      periodo,
+      tipo:            "cooperacion",
+      total:           input.monto,
+      estado:          "pagado",
+      pagado_en:       ahora,
+      metodo_pago:     input.metodo_pago,
+      notas:           input.notas ?? null,
+      ...(input.comprobante_url ? { comprobante_url: input.comprobante_url } : {}),
+    })
     .select("id")
-    .eq("contrato_id", coopSocio.contrato_id)
-    .eq("tipo", "cooperacion")
-    .eq("estado", "pendiente");
+    .single();
 
-  let reciboId: string | null = null;
-
-  if (recibosPendientes?.length) {
-    const pendientesIds = recibosPendientes.map((r: any) => r.id as string);
-    // Step 2: filtrar por concepto_id en detalle_recibo
-    const { data: detalleRow } = await supabase
-      .from("detalle_recibo")
-      .select("recibo_id")
-      .eq("concepto_id", coopSocio.concepto_id)
-      .in("recibo_id", pendientesIds)
-      .maybeSingle();
-    reciboId = detalleRow?.recibo_id ?? null;
+  if (reciboError || !pagoRecibo) {
+    return { success: false, error: `Error al crear recibo: ${reciboError?.message}` };
   }
 
-  if (reciboId) {
-    // Marcar el recibo pendiente pre-existente como pagado
-    const { error: updErr } = await supabase
-      .from("recibos")
-      .update({
-        estado:      "pagado",
-        pagado_en:   ahora,
-        metodo_pago: input.metodo_pago,
-        notas:       input.notas ?? null,
-        ...(input.comprobante_url ? { comprobante_url: input.comprobante_url } : {}),
-      })
-      .eq("id", reciboId);
+  const { error: detalleError } = await supabase.from("detalle_recibo").insert({
+    recibo_id:                pagoRecibo.id,
+    concepto_id:              coopSocio.concepto_id,
+    concepto_clave:           concepto.clave,
+    concepto_descripcion:     concepto.descripcion,
+    tipo_concepto:            concepto.tipo,
+    precio_unitario_aplicado: input.monto,
+    cantidad:                 1,
+    subtotal:                 input.monto,
+  });
 
-    if (updErr) return { success: false, error: `Error al actualizar recibo: ${updErr.message}` };
-  } else {
-    // No existe recibo pendiente: crear uno nuevo ya en estado pagado (flujo legado)
-    const { data: recibo, error: reciboError } = await supabase
-      .from("recibos")
-      .insert({
-        contrato_id:     coopSocio.contrato_id,
-        periodo,
-        tipo:            "cooperacion",
-        total:           input.monto,
-        estado:          "pagado",
-        pagado_en:       ahora,
-        metodo_pago:     input.metodo_pago,
-        notas:           input.notas ?? null,
-        ...(input.comprobante_url ? { comprobante_url: input.comprobante_url } : {}),
-      })
-      .select("id")
-      .single();
-
-    if (reciboError || !recibo) {
-      return { success: false, error: `Error al crear recibo: ${reciboError?.message}` };
-    }
-
-    const { error: detalleError } = await supabase.from("detalle_recibo").insert({
-      recibo_id:                recibo.id,
-      concepto_id:              coopSocio.concepto_id,
-      concepto_clave:           concepto.clave,
-      concepto_descripcion:     concepto.descripcion,
-      tipo_concepto:            concepto.tipo,
-      precio_unitario_aplicado: input.monto,
-      cantidad:                 1,
-      subtotal:                 input.monto,
-    });
-
-    if (detalleError) {
-      return { success: false, error: `Error al crear detalle: ${detalleError.message}` };
-    }
-
-    reciboId = recibo.id;
+  if (detalleError) {
+    return { success: false, error: `Error al crear detalle: ${detalleError.message}` };
   }
+
+  // Registrar en pagos_cooperacion (historial de pagos parciales)
+  await supabase.from("pagos_cooperacion").insert({
+    cooperacion_socio_id: input.cooperacion_socio_id,
+    recibo_id:            pagoRecibo.id,
+    monto:                input.monto,
+    metodo_pago:          input.metodo_pago,
+    notas:                input.notas ?? null,
+    comprobante_url:      input.comprobante_url ?? null,
+  });
 
   // Actualizar cooperacion_socios
-  const nuevoPagado  = Math.round((Number(coopSocio.monto_pagado) + input.monto) * 100) / 100;
-  const nuevoFacturado = Math.round((Number(coopSocio.monto_facturado) + input.monto) * 100) / 100;
-  const nuevoEstado  = nuevoPagado >= Number(coopSocio.monto_total) ? "completado" : "parcial";
-
   const { error: updateError } = await supabase
     .from("cooperacion_socios")
     .update({
@@ -321,7 +402,35 @@ export async function registrarPagoCooperacion(
     return { success: false, error: `Error al actualizar saldo: ${updateError.message}` };
   }
 
-  return { success: true, recibo_id: reciboId ?? undefined };
+  // Si se completó la cooperación: cancelar el recibo pendiente original (si existe)
+  // Ese recibo fue creado al asignar la cooperación a los socios y ya no aplica.
+  if (esCompleto) {
+    const { data: recibosPendientes } = await supabase
+      .from("recibos")
+      .select("id")
+      .eq("contrato_id", coopSocio.contrato_id)
+      .eq("tipo", "cooperacion")
+      .eq("estado", "pendiente");
+
+    if (recibosPendientes?.length) {
+      const pendientesIds = (recibosPendientes as { id: string }[]).map((r) => r.id);
+      const { data: detalleRow } = await supabase
+        .from("detalle_recibo")
+        .select("recibo_id")
+        .eq("concepto_id", coopSocio.concepto_id)
+        .in("recibo_id", pendientesIds)
+        .maybeSingle();
+
+      if (detalleRow?.recibo_id) {
+        await supabase
+          .from("recibos")
+          .update({ estado: "cancelado" })
+          .eq("id", detalleRow.recibo_id);
+      }
+    }
+  }
+
+  return { success: true, recibo_id: pagoRecibo.id, es_pago_completo: esCompleto };
 }
 
 /**
@@ -351,7 +460,7 @@ export async function obtenerReciboIdCooperacion(
 
   if (!recibos?.length) return null;
 
-  const reciboIds = recibos.map((r: any) => r.id as string);
+  const reciboIds = (recibos as { id: string }[]).map((r) => r.id);
 
   // Coincidencia exacta por concepto_id en detalle_recibo
   const { data: detalle } = await supabase
@@ -365,4 +474,114 @@ export async function obtenerReciboIdCooperacion(
 
   // Fallback: recibo pagado más reciente de tipo cooperacion para este contrato
   return reciboIds[0] ?? null;
+}
+
+/**
+ * Devuelve el historial de pagos individuales de una cooperación mayor.
+ */
+export async function obtenerHistorialPagos(
+  cooperacion_socio_id: string
+): Promise<HistorialPago[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("pagos_cooperacion")
+    .select("id, recibo_id, monto, metodo_pago, created_at, notas")
+    .eq("cooperacion_socio_id", cooperacion_socio_id)
+    .order("created_at", { ascending: true });
+  return (data as PagoHistorialRow[] ?? []).map((r) => ({
+    id:          r.id,
+    recibo_id:   r.recibo_id ?? null,
+    monto:       Number(r.monto),
+    metodo_pago: r.metodo_pago as MetodoPago,
+    created_at:  r.created_at,
+    notas:       r.notas ?? null,
+  }));
+}
+
+/**
+ * Construye los datos necesarios para imprimir el ticket de un pago de cooperación.
+ */
+export async function obtenerDatosTicketCooperacion(
+  cooperacion_socio_id: string,
+  recibo_id: string,
+): Promise<import("@/types/finance").DatosTicketCooperacion | null> {
+  const supabase = await createClient();
+
+  // Datos del pago
+  const { data: rawPago } = await supabase
+    .from("pagos_cooperacion")
+    .select("id, monto, metodo_pago, created_at, notas")
+    .eq("cooperacion_socio_id", cooperacion_socio_id)
+    .eq("recibo_id", recibo_id)
+    .maybeSingle();
+
+  if (!rawPago) return null;
+  const pago = rawPago as PagoCooperacionRow;
+
+  // Datos de la cooperacion + concepto
+  const { data: rawCoopSocio } = await supabase
+    .from("cooperacion_socios")
+    .select("*, conceptos_cargo!inner(descripcion)")
+    .eq("id", cooperacion_socio_id)
+    .single();
+
+  type CoopSocioConDesc = import("@/types/finance").CooperacionSocio & { conceptos_cargo: { descripcion: string } };
+  const coopSocio = rawCoopSocio as CoopSocioConDesc | null;
+
+  if (!coopSocio) return null;
+
+  // Contrato + ciudadano
+  const { data: contrato } = await supabase
+    .from("contratos")
+    .select("numero_contrato, citizen_id")
+    .eq("id", coopSocio.contrato_id)
+    .single();
+
+  let socioNombre = "Sin titular";
+  if (contrato?.citizen_id) {
+    const { data: citizen } = await supabase
+      .from("citizens")
+      .select("nombre, apellidos")
+      .eq("id", contrato.citizen_id)
+      .single();
+    if (citizen) socioNombre = `${citizen.nombre} ${citizen.apellidos}`.trim();
+  }
+
+  // Historial de pagos para mostrar en el ticket
+  const historialRaw = await obtenerHistorialPagos(cooperacion_socio_id);
+
+  const montoPagado = Number(coopSocio.monto_pagado);
+  const montoTotal  = Number(coopSocio.monto_total);
+
+  const fecha = new Date(pago.created_at).toLocaleString("es-MX", {
+    day:    "2-digit",
+    month:  "2-digit",
+    year:   "numeric",
+    hour:   "2-digit",
+    minute: "2-digit",
+  });
+
+  const folio = `PAG-${pago.id.slice(-6).toUpperCase()}`;
+
+  return {
+    pago_id:               pago.id,
+    folio,
+    socio_nombre:          socioNombre,
+    numero_contrato:       contrato?.numero_contrato ?? "",
+    concepto:              coopSocio.conceptos_cargo.descripcion,
+    monto_este_pago:       Number(pago.monto),
+    monto_total:           montoTotal,
+    monto_pagado_acumulado: montoPagado,
+    saldo_pendiente:       Math.max(0, montoTotal - montoPagado),
+    es_pago_completo:      montoPagado >= montoTotal,
+    metodo_pago:           pago.metodo_pago as MetodoPago,
+    fecha_pago:            fecha,
+    notas:                 pago.notas ?? undefined,
+    historial:             historialRaw.map((h) => ({
+      monto: h.monto,
+      fecha: new Date(h.created_at).toLocaleDateString("es-MX", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+      }),
+    })),
+  };
 }

@@ -86,7 +86,12 @@ export default function CobrarReciboModal({
             .from("comprobantes")
             .upload(path, archivo, { upsert: true });
 
-          if (upErr) throw new Error("Error al subir el comprobante: " + upErr.message);
+          if (upErr) {
+            const msg = upErr.message.includes("Bucket not found")
+              ? "El bucket de almacenamiento 'comprobantes' no existe en Supabase. Ejecuta supabase/comprobantes-storage.sql."
+              : `Error al subir el comprobante: ${upErr.message}`;
+            throw new Error(msg);
+          }
 
           comprobante_url = supabase.storage
             .from("comprobantes")

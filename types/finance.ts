@@ -233,6 +233,29 @@ export interface ConfigPagoPDF {
   horarios2:     string;   // e.g. "16:00 A 18:00 HRS"
 }
 
+// ─── Ticket de Cooperación ────────────────────────────────────────────────────
+
+/**
+ * Datos para imprimir el ticket de un pago (parcial o completo) de cooperación.
+ * Generado por obtenerDatosTicketCooperacion() en cooperaciones-mayores/actions.ts.
+ */
+export interface DatosTicketCooperacion {
+  pago_id:               string;
+  folio:                 string;          // Short display ID
+  socio_nombre:          string;
+  numero_contrato:       string;
+  concepto:              string;          // descripcion del concepto cooperacion
+  monto_este_pago:       number;
+  monto_total:           number;          // monto_total de la cooperacion
+  monto_pagado_acumulado: number;         // monto_pagado AFTER this payment
+  saldo_pendiente:       number;
+  es_pago_completo:      boolean;
+  metodo_pago:           MetodoPago;
+  fecha_pago:            string;          // formatted "DD/MM/YYYY HH:MM"
+  notas?:                string;
+  historial?:            { monto: number; fecha: string }[];
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Formatea un valor numérico o string como moneda MXN. */

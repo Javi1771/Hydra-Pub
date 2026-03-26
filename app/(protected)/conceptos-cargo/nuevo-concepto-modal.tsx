@@ -4,10 +4,16 @@ import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { crearConcepto } from "./actions";
+import { crearConcepto, crearMultaCooperacion } from "./actions";
 import { notify } from "@/lib/notify";
 import { TIPOS_CONCEPTO_PREDEFINIDOS, TIPO_LABELS } from "@/types/finance";
-import { ModalBackdrop, ModalPanel, ModalAccentBar, ModalHeader, ModalFooter } from "@/components/ui/modal";
+import {
+  ModalBackdrop,
+  ModalPanel,
+  ModalAccentBar,
+  ModalHeader,
+  ModalFooter,
+} from "@/components/ui/modal";
 import { SectionDivider } from "@/components/ui/section-divider";
 import { Alert } from "@/components/ui/alert";
 import { Select } from "@/components/ui/select";
@@ -21,39 +27,59 @@ interface NuevoConceptoModalProps {
   onSuccess: () => void;
 }
 
+type Step = "form" | "multa";
+
+interface ConceptoCreado {
+  clave:       string;
+  descripcion: string;
+  precio:      number;
+}
+
 export default function NuevoConceptoModal({
   open,
   onClose,
   onSuccess,
 }: NuevoConceptoModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [isPending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
-  const [tipoSelect, setTipoSelect] = useState("");
-  const [tipoCustom, setTipoCustom] = useState("");
+  const [isPending, startTransition]     = useTransition();
+  const [error, setError]                = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors]    = useState<Record<string, string[]>>({});
+  const [tipoSelect, setTipoSelect]      = useState("");
+  const [tipoCustom, setTipoCustom]      = useState("");
 
-  const tipoFinal = tipoSelect === CUSTOM ? tipoCustom.trim() : tipoSelect;
-  const esCooperacion = tipoFinal === "cooperacion";
+  // Multa step
+  const [step, setStep]                           = useState<Step>("form");
+  const [conceptoCreado, setConceptoCreado]        = useState<ConceptoCreado | null>(null);
+  const [multaRespuesta, setMultaRespuesta]        = useState<"si" | "no" | null>(null);
+  const [multaMonto, setMultaMonto]                = useState("");
+  const [multaTipo, setMultaTipo]                  = useState<"fija" | "mensual">("fija");
+  const [multaError, setMultaError]                = useState<string | null>(null);
+  const [multaPending, startMultaTransition]       = useTransition();
+
+  const tipoFinal      = tipoSelect === CUSTOM ? tipoCustom.trim() : tipoSelect;
+  const esCooperacion  = tipoFinal === "cooperacion";
 
   if (!open) return null;
 
-  function resetTipo() {
+  function resetAll() {
+    formRef.current?.reset();
     setTipoSelect("");
     setTipoCustom("");
-  }
-
-  function handleTipoChange(value: string) {
-    setTipoSelect(value);
-    if (value !== CUSTOM) setTipoCustom("");
+    setError(null);
+    setFieldErrors({});
+    setStep("form");
+    setConceptoCreado(null);
+    setMultaRespuesta(null);
+    setMultaMonto("");
+    setMultaTipo("fija");
+    setMultaError(null);
   }
 
   function handleClose() {
-    if (isPending) return;
-    formRef.current?.reset();
-    resetTipo();
-    setError(null);
-    setFieldErrors({});
+    if (isPending || multaPending) return;
+    // Si ya se creó el concepto (step multa), notificar éxito al cerrar
+    if (step === "multa") onSuccess();
+    resetAll();
     onClose();
   }
 
@@ -68,11 +94,21 @@ export default function NuevoConceptoModal({
     startTransition(async () => {
       const result = await crearConcepto(formData);
       if (result.success) {
+        const clave       = (formData.get("clave") as string)?.toUpperCase() ?? "";
+        const descripcion = (formData.get("descripcion") as string) ?? "";
+        const precio      = Number(formData.get("precio") as string);
+
         notify.created("Concepto de cargo");
-        formRef.current?.reset();
-        resetTipo();
-        onSuccess();
-        onClose();
+
+        // Si es cooperación ≥ $1,000 → preguntar multa
+        if (esCooperacion && precio >= 1000) {
+          setConceptoCreado({ clave, descripcion, precio });
+          setStep("multa");
+        } else {
+          resetAll();
+          onSuccess();
+          onClose();
+        }
       } else {
         setError(result.error ?? "Error al crear el concepto.");
         setFieldErrors(result.fieldErrors ?? {});
@@ -80,6 +116,254 @@ export default function NuevoConceptoModal({
     });
   }
 
+  function handleMultaNo() {
+    notify.success("Concepto creado sin multa.");
+    resetAll();
+    onSuccess();
+    onClose();
+  }
+
+  function handleMultaSubmit() {
+    if (!conceptoCreado) return;
+    const precio = Number(multaMonto);
+    if (!precio || precio <= 0) {
+      setMultaError("El monto de la multa debe ser mayor a cero.");
+      return;
+    }
+    setMultaError(null);
+
+    startMultaTransition(async () => {
+      const result = await crearMultaCooperacion({
+        clave_cooperacion:       conceptoCreado.clave,
+        descripcion_cooperacion: conceptoCreado.descripcion,
+        precio,
+        tipo_multa: multaTipo,
+      });
+      if (result.success) {
+        notify.created("Multa por retraso");
+        resetAll();
+        onSuccess();
+        onClose();
+      } else {
+        setMultaError(result.error ?? "Error al crear la multa.");
+      }
+    });
+  }
+
+  // ── STEP: MULTA ────────────────────────────────────────────────────────────
+  if (step === "multa" && conceptoCreado) {
+    return (
+      <ModalBackdrop>
+        <ModalPanel size="md">
+          <ModalAccentBar variant="amber" />
+          <ModalHeader
+            icon="gavel"
+            title="¿Habrá multa por retraso?"
+            subtitle={`Cooperación: ${conceptoCreado.descripcion}`}
+            onClose={handleClose}
+            disabled={multaPending}
+            variant="amber"
+          />
+
+          <div className="px-4 sm:px-6 py-4 sm:py-5 space-y-5">
+            {/* Info card de la cooperación recién creada */}
+            <div className="rounded-xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 p-4 flex items-start gap-3">
+              <span className="material-symbols-outlined text-[22px] text-teal-600 dark:text-teal-400 mt-0.5">
+                check_circle
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-teal-800 dark:text-teal-200">
+                  Cooperación creada exitosamente
+                </p>
+                <p className="text-xs text-teal-600 dark:text-teal-400 mt-0.5">
+                  <span className="font-mono">{conceptoCreado.clave}</span>
+                  {" — "}
+                  {new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(conceptoCreado.precio)}
+                </p>
+              </div>
+            </div>
+
+            {/* Pregunta */}
+            <Alert variant="warning">
+              Las cooperaciones grandes pueden tener una <strong>multa por retraso</strong> para
+              incentivar el pago a tiempo. ¿Deseas definir una multa para esta cooperación?
+            </Alert>
+
+            {multaError && <Alert variant="error">{multaError}</Alert>}
+
+            {/* Botones Sí / No */}
+            {!multaRespuesta && (
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMultaRespuesta("si")}
+                  className="rounded-xl border-2 border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4 text-center hover:border-amber-400 dark:hover:border-amber-500 transition-all group"
+                >
+                  <span className="material-symbols-outlined text-[32px] text-amber-500 dark:text-amber-400 group-hover:scale-110 transition-transform block mx-auto">
+                    gavel
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-amber-800 dark:text-amber-200">
+                    Sí, crear multa
+                  </p>
+                  <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                    Define el monto y tipo
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMultaNo}
+                  className="rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 text-center hover:border-slate-300 dark:hover:border-slate-600 transition-all group"
+                >
+                  <span className="material-symbols-outlined text-[32px] text-slate-400 group-hover:scale-110 transition-transform block mx-auto">
+                    close
+                  </span>
+                  <p className="mt-1 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    No, sin multa
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Finalizar sin agregar multa
+                  </p>
+                </button>
+              </div>
+            )}
+
+            {/* Formulario multa */}
+            {multaRespuesta === "si" && (
+              <>
+                <SectionDivider icon="gavel" label="Configurar multa" />
+
+                {/* Tipo de multa */}
+                <div>
+                  <Label>Tipo de multa</Label>
+                  <div className="grid grid-cols-2 gap-3 mt-2">
+                    <button
+                      type="button"
+                      onClick={() => setMultaTipo("fija")}
+                      className={`rounded-xl border-2 p-3 text-left transition-all ${
+                        multaTipo === "fija"
+                          ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20"
+                          : "border-slate-200 dark:border-slate-700 hover:border-amber-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`material-symbols-outlined text-[18px] ${
+                          multaTipo === "fija"
+                            ? "text-amber-600"
+                            : "text-slate-400"
+                        }`}>
+                          payments
+                        </span>
+                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                          Fija
+                        </span>
+                        {multaTipo === "fija" && (
+                          <span className="material-symbols-outlined text-[16px] text-amber-500 ml-auto">
+                            check_circle
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Monto único por omisión de pago
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMultaTipo("mensual")}
+                      className={`rounded-xl border-2 p-3 text-left transition-all ${
+                        multaTipo === "mensual"
+                          ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20"
+                          : "border-slate-200 dark:border-slate-700 hover:border-amber-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`material-symbols-outlined text-[18px] ${
+                          multaTipo === "mensual"
+                            ? "text-amber-600"
+                            : "text-slate-400"
+                        }`}>
+                          calendar_month
+                        </span>
+                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                          Mensual
+                        </span>
+                        {multaTipo === "mensual" && (
+                          <span className="material-symbols-outlined text-[16px] text-amber-500 ml-auto">
+                            check_circle
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Se acumula cada mes de retraso
+                      </p>
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    {multaTipo === "fija"
+                      ? "Se cobra una vez si el socio no paga en el plazo acordado."
+                      : "Se cobra el mismo monto por cada mes adicional de retraso."}
+                  </p>
+                </div>
+
+                {/* Monto de la multa */}
+                <div>
+                  <Label htmlFor="multa-precio">
+                    Monto de la multa (MXN)
+                  </Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">
+                      $
+                    </span>
+                    <Input
+                      id="multa-precio"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="0.00"
+                      className="pl-7"
+                      value={multaMonto}
+                      onChange={(e) => setMultaMonto(e.target.value)}
+                      disabled={multaPending}
+                      autoFocus
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Se creará como:{" "}
+                    <span className="font-mono text-amber-600 dark:text-amber-400">
+                      MULTA-{conceptoCreado.clave}
+                    </span>
+                  </p>
+                </div>
+
+                <ModalFooter attached>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setMultaRespuesta(null)}
+                    disabled={multaPending}
+                  >
+                    Atrás
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-amber-600 hover:bg-amber-700"
+                    onClick={handleMultaSubmit}
+                    isLoading={multaPending}
+                  >
+                    <span className="material-symbols-outlined text-[16px] mr-1">
+                      gavel
+                    </span>
+                    Crear multa
+                  </Button>
+                </ModalFooter>
+              </>
+            )}
+          </div>
+        </ModalPanel>
+      </ModalBackdrop>
+    );
+  }
+
+  // ── STEP: FORM ─────────────────────────────────────────────────────────────
   return (
     <ModalBackdrop>
       <ModalPanel size="md">
@@ -154,7 +438,10 @@ export default function NuevoConceptoModal({
             <Select
               id="nc-tipo"
               value={tipoSelect}
-              onChange={(e) => handleTipoChange(e.target.value)}
+              onChange={(e) => {
+                setTipoSelect(e.target.value);
+                if (e.target.value !== CUSTOM) setTipoCustom("");
+              }}
               disabled={isPending}
               className="mt-1"
             >
@@ -192,8 +479,10 @@ export default function NuevoConceptoModal({
               <SectionDivider icon="handshake" label="Configuración de Cooperación" />
 
               <Alert variant="info">
-                Al guardar, esta cooperación se asignará automáticamente a <strong>todos los contratos activos</strong>.
-                Las cuotas se incluirán en los recibos de agua mensuales (si el precio es menor a $1,000).
+                Al guardar, esta cooperación se asignará automáticamente a{" "}
+                <strong>todos los contratos activos</strong>. Las cuotas se incluirán en los
+                recibos de agua mensuales (si el precio es menor a $1,000). Para cooperaciones
+                ≥ $1,000 podrás definir una multa por retraso en el siguiente paso.
               </Alert>
 
               {/* Duración */}
@@ -243,7 +532,9 @@ export default function NuevoConceptoModal({
           <div>
             <Label htmlFor="nc-precio">Precio unitario (MXN)</Label>
             <div className="relative mt-1">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">$</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">
+                $
+              </span>
               <Input
                 id="nc-precio"
                 name="precio"
@@ -257,6 +548,11 @@ export default function NuevoConceptoModal({
             </div>
             <p className="mt-1 text-xs text-slate-400">
               Este precio se congela en cada recibo para conservar el historial de tarifas.
+              {esCooperacion && (
+                <span className="ml-1 text-amber-600 dark:text-amber-400 font-medium">
+                  Si es ≥ $1,000, se te preguntará si deseas añadir una multa por retraso.
+                </span>
+              )}
             </p>
             {fieldErrors.precio && (
               <p className="mt-1 text-xs text-red-500">{fieldErrors.precio[0]}</p>
@@ -268,7 +564,14 @@ export default function NuevoConceptoModal({
               Cancelar
             </Button>
             <Button type="submit" isLoading={isPending}>
-              Crear concepto
+              {esCooperacion ? (
+                <>
+                  Crear cooperación
+                  <span className="material-symbols-outlined text-[14px] ml-1">arrow_forward</span>
+                </>
+              ) : (
+                "Crear concepto"
+              )}
             </Button>
           </ModalFooter>
         </form>

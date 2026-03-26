@@ -9,15 +9,15 @@ import { Alert } from "@/components/ui/alert";
 import {
   obtenerCooperacionesMayores,
   obtenerSociosPorCooperacion,
-  obtenerReciboIdCooperacion,
+  obtenerHistorialPagos,
+  obtenerDatosTicketCooperacion,
   type CooperacionMayor,
   type CooperacionSocioDetalle,
 } from "./actions";
 import { formatMXN, formatFecha, COOPERACION_ESTADO_COLORS } from "@/types/finance";
 import type { EstadoCooperacion } from "@/types/finance";
 import RegistrarPagoModal from "./registrar-pago-modal";
-import { obtenerDatosTicket } from "@/app/(protected)/recibos/actions";
-import { generarTicketPago } from "@/lib/pdf/generar-ticket-pago";
+import { generarTicketCooperacion } from "@/lib/pdf/generar-ticket-cooperacion";
 import { notify } from "@/lib/notify";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,7 +51,51 @@ function Porcentaje({ value, total }: { value: string; total: string }) {
   );
 }
 
+// ─── Contadores de estado por cooperación ────────────────────────────────────
+
+type FiltroEstado = EstadoCooperacion | "todos";
+
+const FILTROS: { key: FiltroEstado; label: string; icon: string; color: string; active: string }[] = [
+  {
+    key:    "todos",
+    label:  "Todos",
+    icon:   "group",
+    color:  "text-slate-500 dark:text-slate-400",
+    active: "bg-slate-800 dark:bg-white/10 text-white dark:text-white border-transparent",
+  },
+  {
+    key:    "pendiente",
+    label:  "Pendiente",
+    icon:   "schedule",
+    color:  "text-amber-600 dark:text-amber-400",
+    active: "bg-amber-700 text-white border-transparent",
+  },
+  {
+    key:    "parcial",
+    label:  "Parcial",
+    icon:   "pie_chart",
+    color:  "text-blue-600 dark:text-blue-400",
+    active: "bg-blue-800 text-white border-transparent",
+  },
+  {
+    key:    "completado",
+    label:  "Completado",
+    icon:   "check_circle",
+    color:  "text-green-600 dark:text-green-400",
+    active: "bg-green-700 text-white border-transparent",
+  },
+  {
+    key:    "vencido",
+    label:  "Vencido",
+    icon:   "warning",
+    color:  "text-red-500 dark:text-red-400",
+    active: "bg-red-700 text-white border-transparent",
+  },
+];
+
 // ─── Panel de socios por cooperación ─────────────────────────────────────────
+
+const PAGE_SIZE = 5;
 
 function SociosPanel({
   concepto,
@@ -61,28 +105,59 @@ function SociosPanel({
   onPagar: (socio: CooperacionSocioDetalle) => void;
 }) {
   const [printingId, setPrintingId] = useState<string | null>(null);
+  const [busqueda, setBusqueda]     = useState("");
+  const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>("todos");
+  const [pagina, setPagina]         = useState(1);
 
   const { data: socios, loading } = useData(
     () => obtenerSociosPorCooperacion(concepto.id),
     [] as CooperacionSocioDetalle[]
   );
 
+  function resetFiltros(nuevoEstado: FiltroEstado, nuevaBusqueda: string) {
+    setFiltroEstado(nuevoEstado);
+    setBusqueda(nuevaBusqueda);
+    setPagina(1);
+  }
+
+  const sociosFiltrados = socios.filter((s) => {
+    const q     = busqueda.trim().toLowerCase();
+    const matchQ = !q || s.socio_nombre.toLowerCase().includes(q);
+    const matchE = filtroEstado === "todos" || s.estado === filtroEstado;
+    return matchQ && matchE;
+  });
+
+  const totalPaginas = Math.max(1, Math.ceil(sociosFiltrados.length / PAGE_SIZE));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const sociosPagina = sociosFiltrados.slice(
+    (paginaActual - 1) * PAGE_SIZE,
+    paginaActual * PAGE_SIZE
+  );
+
+  // Conteos por estado para los badges
+  const conteos = socios.reduce<Record<string, number>>((acc, s) => {
+    acc[s.estado] = (acc[s.estado] ?? 0) + 1;
+    return acc;
+  }, {});
+
   async function handleReimprimir(socio: CooperacionSocioDetalle) {
     setPrintingId(socio.id);
     try {
-      const reciboId = await obtenerReciboIdCooperacion(socio.contrato_id, socio.concepto_id);
-      if (!reciboId) {
-        notify.error("No se encontró el comprobante de pago registrado.");
+      // Obtener el último pago registrado (el que completó la cooperación)
+      const historial = await obtenerHistorialPagos(socio.id);
+      const ultimo = [...historial].reverse().find((h) => h.recibo_id);
+      if (!ultimo?.recibo_id) {
+        notify.error("No se encontró ningún comprobante de pago para este socio.");
         return;
       }
-      const datos = await obtenerDatosTicket(reciboId);
+      const datos = await obtenerDatosTicketCooperacion(socio.id, ultimo.recibo_id);
       if (!datos) {
         notify.error("No se pudieron cargar los datos del ticket.");
         return;
       }
-      await generarTicketPago(datos);
-    } catch (err: any) {
-      notify.error(err?.message ?? "Error al generar el ticket.");
+      await generarTicketCooperacion(datos);
+    } catch (err: unknown) {
+      notify.error(err instanceof Error ? err.message : "Error al generar el ticket.");
     } finally {
       setPrintingId(null);
     }
@@ -90,7 +165,7 @@ function SociosPanel({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-6 text-slate-400">
+      <div className="flex items-center justify-center py-8 text-slate-400">
         <span className="material-symbols-outlined animate-spin mr-2">sync</span>
         Cargando socios...
       </div>
@@ -105,90 +180,266 @@ function SociosPanel({
     );
   }
 
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
-            <th className="py-2 pr-4">Socio</th>
-            <th className="py-2 pr-4">Dirección</th>
-            <th className="py-2 pr-4 text-right">Total</th>
-            <th className="py-2 pr-4 text-right">Facturado</th>
-            <th className="py-2 pr-4 text-right">Pagado</th>
-            <th className="py-2 pr-4 text-right">Pendiente</th>
-            <th className="py-2 pr-4 text-center">Estado</th>
-            <th className="py-2 pr-4">Vence</th>
-            <th className="py-2" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {socios.map((socio) => {
-            const pendiente = Math.round(
-              (Number(socio.monto_total) - Number(socio.monto_pagado)) * 100
-            ) / 100;
-            const isPagado = socio.estado === "completado";
-            const isPrinting = printingId === socio.id;
+  const hayFiltros = busqueda.trim() || filtroEstado !== "todos";
 
+  return (
+    <div className="space-y-3">
+
+      {/* ── Barra de búsqueda + filtros de estado ── */}
+      <div className="space-y-2.5">
+
+        {/* Buscador mejorado */}
+        <div className="relative">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-[17px] text-slate-400 pointer-events-none">
+            person_search
+          </span>
+          <input
+            type="text"
+            placeholder="Buscar socio por nombre o apellidos…"
+            value={busqueda}
+            onChange={(e) => { setBusqueda(e.target.value); setPagina(1); }}
+            className={[
+              "w-full pl-9 pr-9 h-9 rounded-lg text-sm transition-all outline-none",
+              "bg-white dark:bg-slate-800/60",
+              "border border-slate-200 dark:border-white/10",
+              "text-slate-800 dark:text-slate-100 placeholder:text-slate-400",
+              "focus:border-[var(--color-neon-cyan)] focus:ring-2 focus:ring-[var(--color-neon-cyan)]/20",
+            ].join(" ")}
+          />
+          {busqueda ? (
+            <button
+              type="button"
+              onClick={() => { setBusqueda(""); setPagina(1); }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          ) : (
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-300 dark:text-slate-600 pointer-events-none select-none">
+              {socios.length} socios
+            </span>
+          )}
+        </div>
+
+        {/* Filtros de estado tipo chip */}
+        <div className="flex flex-wrap gap-1.5">
+          {FILTROS.map((f) => {
+            const count = f.key === "todos" ? socios.length : (conteos[f.key] ?? 0);
+            if (f.key !== "todos" && count === 0) return null;
+            const isActive = filtroEstado === f.key;
             return (
-              <tr key={socio.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">
-                  {socio.socio_nombre}
-                </td>
-                <td className="py-2.5 pr-4 text-slate-500 dark:text-slate-400 max-w-[160px] truncate text-xs">
-                  {socio.direccion_suministro || "—"}
-                </td>
-                <td className="py-2.5 pr-4 text-right font-mono text-slate-700 dark:text-slate-300">
-                  {formatMXN(socio.monto_total)}
-                </td>
-                <td className="py-2.5 pr-4 text-right font-mono text-slate-500">
-                  {formatMXN(socio.monto_facturado)}
-                </td>
-                <td className="py-2.5 pr-4 text-right font-mono text-green-600 dark:text-green-400">
-                  {formatMXN(socio.monto_pagado)}
-                </td>
-                <td className="py-2.5 pr-4 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
-                  {isPagado ? "—" : formatMXN(pendiente)}
-                </td>
-                <td className="py-2.5 pr-4 text-center">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${COOPERACION_ESTADO_COLORS[socio.estado]}`}>
-                    {ESTADO_LABELS[socio.estado]}
-                  </span>
-                </td>
-                <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
-                  {formatFecha(socio.fecha_fin)}
-                </td>
-                <td className="py-2.5">
-                  {isPagado ? (
-                    <Button
-                      variant="outline"
-                      className="h-8 px-3 text-xs gap-1"
-                      onClick={() => handleReimprimir(socio)}
-                      disabled={isPrinting}
-                      title="Reimprimir ticket de pago"
-                    >
-                      {isPrinting ? (
-                        <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
-                      ) : (
-                        <span className="material-symbols-outlined text-[14px]">print</span>
-                      )}
-                      Ticket
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      className="h-8 px-3 text-xs"
-                      onClick={() => onPagar(socio)}
-                    >
-                      <span className="material-symbols-outlined text-[14px] mr-1">payments</span>
-                      Pagar
-                    </Button>
-                  )}
-                </td>
-              </tr>
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => resetFiltros(f.key, busqueda)}
+                className={[
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium",
+                  "border transition-all duration-150",
+                  isActive
+                    ? f.active
+                    : "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800/40 " + f.color + " hover:border-slate-300 dark:hover:border-white/20",
+                ].join(" ")}
+              >
+                <span className={`material-symbols-outlined text-[13px] ${isActive ? "" : f.color}`}>
+                  {f.icon}
+                </span>
+                {f.label}
+                <span className={[
+                  "inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold",
+                  isActive
+                    ? "bg-white/25 text-white"
+                    : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300",
+                ].join(" ")}>
+                  {count}
+                </span>
+              </button>
             );
           })}
-        </tbody>
-      </table>
+
+          {/* Limpiar filtros */}
+          {hayFiltros && (
+            <button
+              type="button"
+              onClick={() => resetFiltros("todos", "")}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border border-dashed border-slate-300 dark:border-white/10 hover:border-slate-400 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[12px]">filter_alt_off</span>
+              Limpiar
+            </button>
+          )}
+        </div>
+
+        {/* Contador de resultados cuando hay filtros activos */}
+        {hayFiltros && (
+          <p className="text-xs text-slate-400 pl-0.5">
+            {sociosFiltrados.length === 0
+              ? "Sin resultados"
+              : `${sociosFiltrados.length} de ${socios.length} socio${socios.length !== 1 ? "s" : ""}`}
+          </p>
+        )}
+      </div>
+
+      {/* ── Tabla ── */}
+      {sociosFiltrados.length === 0 ? (
+        <div className="text-center py-6 text-slate-400">
+          <span className="material-symbols-outlined text-3xl">search_off</span>
+          <p className="mt-1 text-sm">
+            {busqueda ? `Sin resultados para "${busqueda}"` : `No hay socios con estado "${ESTADO_LABELS[filtroEstado as EstadoCooperacion]}"`}
+          </p>
+          <button
+            type="button"
+            className="mt-2 text-xs text-[var(--color-neon-cyan)] hover:underline"
+            onClick={() => resetFiltros("todos", "")}
+          >
+            Limpiar filtros
+          </button>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs font-medium text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+                <th className="py-2 pr-4">Socio</th>
+                <th className="py-2 pr-4">Dirección</th>
+                <th className="py-2 pr-4 text-right">Total</th>
+                <th className="py-2 pr-4 text-right">Pagado</th>
+                <th className="py-2 pr-4 text-right">Pendiente</th>
+                <th className="py-2 pr-4 text-center">Estado</th>
+                <th className="py-2 pr-4">Vence</th>
+                <th className="py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {sociosPagina.map((socio) => {
+                const pendiente  = Math.round((Number(socio.monto_total) - Number(socio.monto_pagado)) * 100) / 100;
+                const isPagado   = socio.estado === "completado";
+                const isPrinting = printingId === socio.id;
+
+                return (
+                  <tr key={socio.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                    <td className="py-2.5 pr-4 font-medium text-slate-900 dark:text-white">
+                      {socio.socio_nombre}
+                    </td>
+                    <td className="py-2.5 pr-4 text-slate-500 dark:text-slate-400 max-w-[160px] truncate text-xs">
+                      {socio.direccion_suministro || "—"}
+                    </td>
+                    <td className="py-2.5 pr-4 text-right font-mono text-slate-700 dark:text-slate-300">
+                      {formatMXN(socio.monto_total)}
+                    </td>
+                    <td className="py-2.5 pr-4 text-right font-mono text-green-600 dark:text-green-400">
+                      {formatMXN(socio.monto_pagado)}
+                    </td>
+                    <td className="py-2.5 pr-4 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
+                      {isPagado ? "—" : formatMXN(pendiente)}
+                    </td>
+                    <td className="py-2.5 pr-4 text-center">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${COOPERACION_ESTADO_COLORS[socio.estado]}`}>
+                        {ESTADO_LABELS[socio.estado]}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
+                      {formatFecha(socio.fecha_fin)}
+                    </td>
+                    <td className="py-2.5">
+                      {isPagado ? (
+                        <Button
+                          variant="outline"
+                          className="h-8 px-3 text-xs gap-1"
+                          onClick={() => handleReimprimir(socio)}
+                          disabled={isPrinting}
+                          title="Reimprimir ticket de pago"
+                        >
+                          {isPrinting ? (
+                            <span className="material-symbols-outlined text-[14px] animate-spin">sync</span>
+                          ) : (
+                            <span className="material-symbols-outlined text-[14px]">print</span>
+                          )}
+                          Ticket
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          className="h-8 px-3 text-xs"
+                          onClick={() => onPagar(socio)}
+                        >
+                          <span className="material-symbols-outlined text-[14px] mr-1">payments</span>
+                          Pagar
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ── Paginación ── */}
+      {totalPaginas > 1 && (
+        <div className="flex items-center justify-between pt-1">
+          <span className="text-xs text-slate-400">
+            Página {paginaActual} de {totalPaginas}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={paginaActual === 1}
+              onClick={() => setPagina(1)}
+              className="h-7 w-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              title="Primera página"
+            >
+              <span className="material-symbols-outlined text-[16px]">first_page</span>
+            </button>
+            <button
+              type="button"
+              disabled={paginaActual === 1}
+              onClick={() => setPagina((p) => p - 1)}
+              className="h-7 w-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              title="Anterior"
+            >
+              <span className="material-symbols-outlined text-[16px]">chevron_left</span>
+            </button>
+
+            {/* Números de página */}
+            {Array.from({ length: totalPaginas }, (_, i) => i + 1)
+              .filter((n) => Math.abs(n - paginaActual) <= 2)
+              .map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPagina(n)}
+                  className={`h-7 w-7 flex items-center justify-center rounded text-xs font-medium transition-colors ${
+                    n === paginaActual
+                      ? "bg-[var(--color-neon-cyan)]/20 text-[var(--color-neon-cyan)] font-bold"
+                      : "text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+
+            <button
+              type="button"
+              disabled={paginaActual === totalPaginas}
+              onClick={() => setPagina((p) => p + 1)}
+              className="h-7 w-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              title="Siguiente"
+            >
+              <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+            </button>
+            <button
+              type="button"
+              disabled={paginaActual === totalPaginas}
+              onClick={() => setPagina(totalPaginas)}
+              className="h-7 w-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              title="Última página"
+            >
+              <span className="material-symbols-outlined text-[16px]">last_page</span>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

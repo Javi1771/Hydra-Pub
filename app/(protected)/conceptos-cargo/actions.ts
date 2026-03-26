@@ -88,6 +88,8 @@ export async function crearConcepto(
 
   const supabase = await createClient();
 
+  console.log(`[crearConcepto] tipo=${parsed.data.tipo} precio=${parsed.data.precio} clave=${parsed.data.clave}`);
+
   // Validar conflicto de mes para cooperaciones pequeñas antes de insertar
   if (parsed.data.tipo === "cooperacion" && Number(parsed.data.precio) < 1000 && parsed.data.fecha_inicio_cobro) {
     const mesInicio = parsed.data.fecha_inicio_cobro.slice(0, 7);
@@ -122,6 +124,7 @@ export async function crearConcepto(
     .single();
 
   if (error) {
+    console.error("[crearConcepto] Error INSERT conceptos_cargo:", error.message);
     if (error.message.includes("unique") || error.message.includes("duplicate")) {
       return {
         success: false,
@@ -132,14 +135,20 @@ export async function crearConcepto(
     return { success: false, error: `Error al crear concepto: ${error.message}` };
   }
 
+  console.log(`[crearConcepto] Concepto creado id=${concepto?.id}`);
+
   // Si es cooperación, asignar automáticamente a todos los contratos activos
   if (parsed.data.tipo === "cooperacion" && concepto) {
+    console.log("[crearConcepto] Iniciando asignación a contratos...");
+    const t0 = Date.now();
     const assignError = await asignarCooperacionAContratos(supabase, concepto);
+    console.log(`[crearConcepto] Asignación completada en ${Date.now() - t0}ms`);
     if (assignError) {
       return { success: false, error: `Concepto creado, pero error al asignar socios: ${assignError}` };
     }
   }
 
+  console.log("[crearConcepto] Retornando success: true");
   return { success: true };
 }
 
@@ -159,7 +168,11 @@ async function asignarCooperacionAContratos(
     .select("id")
     .eq("estado", "activo");
 
-  if (contratoError) return contratoError.message;
+  if (contratoError) {
+    console.error("[asignar] Error fetching contratos:", contratoError.message);
+    return contratoError.message;
+  }
+  console.log(`[asignar] Contratos activos: ${contratos?.length ?? 0}`);
   if (!contratos?.length) return null;
 
   const duracion    = concepto.duracion_meses ?? 1;
@@ -175,6 +188,10 @@ async function asignarCooperacionAContratos(
   fechaFin.setMonth(fechaFin.getMonth() + duracion);
   const fechaFinStr = fechaFin.toISOString().slice(0, 10);
 
+  // Supabase/PostgREST tiene ~1 MB de límite en el body. Con 1000+ contratos
+  // un solo INSERT supera ese límite. Procesamos en chunks de 500 filas.
+  const CHUNK = 500;
+
   const rows = contratos.map((c: { id: string }) => ({
     concepto_id:   concepto.id,
     contrato_id:   c.id,
@@ -185,41 +202,72 @@ async function asignarCooperacionAContratos(
     estado:        "pendiente",
   }));
 
-  const { error } = await supabase.from("cooperacion_socios").upsert(rows, {
-    onConflict: "concepto_id,contrato_id",
-    ignoreDuplicates: true,
-  });
-  if (error) return error.message;
-
-  // Para cooperaciones grandes (precio >= 1000): crear recibo pendiente por contrato
-  // para que aparezca en Caja y pueda cobrarse directamente.
-  if (precio >= 1000) {
-    for (const c of contratos) {
-      const { data: recibo, error: reciboErr } = await supabase
-        .from("recibos")
-        .insert({
-          contrato_id: c.id,
-          periodo,
-          tipo:        "cooperacion",
-          total:       precio,
-          estado:      "pendiente",
-        })
-        .select("id")
-        .single();
-
-      if (reciboErr || !recibo) continue;
-
-      await supabase.from("detalle_recibo").insert({
-        recibo_id:                recibo.id,
-        concepto_id:              concepto.id,
-        concepto_clave:           concepto.clave,        // congelado — HYD-19
-        concepto_descripcion:     concepto.descripcion,  // congelado
-        tipo_concepto:            "cooperacion",
-        precio_unitario_aplicado: precio,
-        cantidad:                 1,
-        subtotal:                 precio,
-      });
+  console.log(`[asignar] Insertando ${rows.length} filas en cooperacion_socios (chunks de ${CHUNK})...`);
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    const { error } = await supabase.from("cooperacion_socios").upsert(chunk, {
+      onConflict: "concepto_id,contrato_id",
+      ignoreDuplicates: true,
+    });
+    if (error) {
+      console.error(`[asignar] Error upsert cooperacion_socios chunk ${i}:`, error.message);
+      return error.message;
     }
+  }
+  console.log("[asignar] cooperacion_socios OK");
+
+  // Para cooperaciones grandes (precio >= 1000): crear recibo pendiente por contrato.
+  // Procesamos en chunks: INSERT recibos → obtenemos IDs → INSERT detalle_recibo.
+  if (precio >= 1000) {
+    console.log(`[asignar] Creando recibos+detalles en chunks de ${CHUNK} para ${contratos.length} contratos...`);
+
+    for (let i = 0; i < contratos.length; i += CHUNK) {
+      const chunkContratos = contratos.slice(i, i + CHUNK) as { id: string }[];
+
+      const reciboRows = chunkContratos.map((c) => ({
+        contrato_id: c.id,
+        periodo,
+        tipo:        "cooperacion",
+        total:       precio,
+        estado:      "pendiente",
+      }));
+
+      const { data: recibosCreados, error: recibosBatchErr } = await supabase
+        .from("recibos")
+        .insert(reciboRows)
+        .select("id, contrato_id");
+
+      if (recibosBatchErr) {
+        console.error(`[asignar] Error batch recibos chunk ${i}:`, recibosBatchErr.message);
+        return recibosBatchErr.message;
+      }
+
+      if (recibosCreados?.length) {
+        const detalleRows = recibosCreados.map((r: any) => ({
+          recibo_id:                r.id,
+          concepto_id:              concepto.id,
+          concepto_clave:           concepto.clave,       // congelado — HYD-19
+          concepto_descripcion:     concepto.descripcion, // congelado
+          tipo_concepto:            "cooperacion",
+          precio_unitario_aplicado: precio,
+          cantidad:                 1,
+          subtotal:                 precio,
+        }));
+
+        const { error: detalleBatchErr } = await supabase
+          .from("detalle_recibo")
+          .insert(detalleRows);
+
+        if (detalleBatchErr) {
+          console.error(`[asignar] Error batch detalle_recibo chunk ${i}:`, detalleBatchErr.message);
+          // No bloqueamos — el recibo está creado, el detalle es secundario
+        }
+      }
+
+      console.log(`[asignar] Chunk ${Math.floor(i / CHUNK) + 1}/${Math.ceil(contratos.length / CHUNK)} completado (${i + chunkContratos.length}/${contratos.length})`);
+    }
+
+    console.log("[asignar] Todos los recibos y detalles insertados.");
   }
 
   return null;
@@ -299,5 +347,52 @@ export async function activarConcepto(id: string): Promise<ConceptoResult> {
     .update({ activo: true })
     .eq("id", id);
   if (error) return { success: false, error: `Error al activar: ${error.message}` };
+  return { success: true };
+}
+
+export interface CrearMultaInput {
+  clave_cooperacion:       string;
+  descripcion_cooperacion: string;
+  precio:                  number;
+  tipo_multa:              "fija" | "mensual";
+}
+
+/**
+ * Crea un concepto de multa asociado a una cooperación mayor.
+ * - tipo_multa = "fija"    → duracion_meses NULL  (multa por omisión, monto fijo único)
+ * - tipo_multa = "mensual" → duracion_meses = 1   (se acumula cada mes de retraso)
+ * Clave: MULTA-{clave_cooperacion}
+ */
+export async function crearMultaCooperacion(
+  input: CrearMultaInput
+): Promise<ConceptoResult> {
+  if (!input.clave_cooperacion || !input.precio || input.precio <= 0) {
+    return { success: false, error: "Datos de multa inválidos." };
+  }
+
+  const supabase  = await createClient();
+  const clave     = `MULTA-${input.clave_cooperacion.toUpperCase()}`;
+  const descripcion = `Multa por retraso — ${input.descripcion_cooperacion}`;
+
+  const { error } = await supabase.from("conceptos_cargo").insert({
+    clave,
+    descripcion,
+    tipo:               "multa",
+    precio:             input.precio,
+    duracion_meses:     input.tipo_multa === "mensual" ? 1 : null,
+    fecha_inicio_cobro: null,
+  });
+
+  if (error) {
+    if (error.message.includes("unique") || error.message.includes("duplicate")) {
+      return {
+        success: false,
+        error:   `Ya existe una multa con la clave "${clave}".`,
+        fieldErrors: { multa_precio: [`Clave duplicada: ${clave}`] },
+      };
+    }
+    return { success: false, error: `Error al crear multa: ${error.message}` };
+  }
+
   return { success: true };
 }
