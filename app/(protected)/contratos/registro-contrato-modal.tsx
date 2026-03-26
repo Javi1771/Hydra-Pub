@@ -48,6 +48,7 @@ export default function RegistroContratoModal({
   onSuccess,
 }: RegistroContratoModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const geocodeDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<ContratoResult | null>(null);
   const [numeroContrato, setNumeroContrato] = useState("");
@@ -69,6 +70,7 @@ export default function RegistroContratoModal({
   // Geocoding
   const [address, setAddress] = useState("");
   const [mapPosition, setMapPosition] = useState<{ lat: number; lng: number } | null>(null);
+  const [geocoding, setGeocoding] = useState(false);
 
   // Lectura inicial (controlled)
   const [lecturaInicial, setLecturaInicial] = useState("0");
@@ -114,12 +116,43 @@ export default function RegistroContratoModal({
     setCoords({ lat, lng });
   }, []);
 
-  const handleAddressBlur = useCallback(() => {
-    if (!address || address.length < 5) return;
-    if (typeof window === "undefined" || !window.google) return;
+  const SUFIJO_DOMICILIO = ", Cazadero, San Juan del Río, Qro. 76838";
 
+  const handleCalleChange = useCallback((value: string) => {
+    setAddress(value);
+    setClientErrors((prev) => {
+      const next = { ...prev };
+      if (value.length > 0 && value.trim().length < 5) {
+        next.direccion_suministro = "La dirección debe tener al menos 5 caracteres.";
+      } else {
+        delete next.direccion_suministro;
+      }
+      return next;
+    });
+    if (geocodeDebounce.current) clearTimeout(geocodeDebounce.current);
+    if (value.trim().length < 3) return;
+    geocodeDebounce.current = setTimeout(() => {
+      if (typeof window === "undefined" || !window.google) return;
+      setGeocoding(true);
+      const geocoder = new window.google.maps.Geocoder();
+      geocoder.geocode({ address: value.trim() + SUFIJO_DOMICILIO }, (results, status) => {
+        setGeocoding(false);
+        if (status === "OK" && results && results[0]) {
+          const loc = results[0].geometry.location;
+          const pos = { lat: loc.lat(), lng: loc.lng() };
+          setMapPosition(pos);
+          setCoords(pos);
+        }
+      });
+    }, 700);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleAddressBlur = useCallback(() => {
+    if (!address || address.trim().length < 5) return;
+    if (typeof window === "undefined" || !window.google) return;
     const geocoder = new window.google.maps.Geocoder();
-    geocoder.geocode({ address }, (results, status) => {
+    geocoder.geocode({ address: address.trim() + SUFIJO_DOMICILIO }, (results, status) => {
       if (status === "OK" && results && results[0]) {
         const loc = results[0].geometry.location;
         const pos = { lat: loc.lat(), lng: loc.lng() };
@@ -127,19 +160,8 @@ export default function RegistroContratoModal({
         setCoords(pos);
       }
     });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [address]);
-
-  const validateAddress = useCallback((value: string) => {
-    setClientErrors((prev) => {
-      const next = { ...prev };
-      if (value.length > 0 && value.length < 5) {
-        next.direccion_suministro = "La dirección debe tener al menos 5 caracteres.";
-      } else {
-        delete next.direccion_suministro;
-      }
-      return next;
-    });
-  }, []);
 
   const validateNumeroSerie = useCallback((value: string) => {
     setClientErrors((prev) => {
@@ -347,19 +369,33 @@ export default function RegistroContratoModal({
             </div>
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Dirección del suministro <span className="text-red-500">*</span>
+                Calle y número <span className="text-red-500">*</span>
               </label>
+              {/* Hidden input envía la dirección completa con el sufijo fijo */}
+              <input type="hidden" name="direccion_suministro" value={address ? address.trim() + SUFIJO_DOMICILIO : ""} />
               <input
-                name="direccion_suministro"
                 value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  validateAddress(e.target.value);
-                }}
+                onChange={(e) => handleCalleChange(e.target.value)}
                 onBlur={handleAddressBlur}
-                placeholder="Calle, número, colonia, municipio"
+                placeholder="Ej. Los Basurto #6"
                 className={fieldError("direccion_suministro") ? inputError : inputNormal}
               />
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <span className="material-symbols-outlined text-[14px] text-cyan-500">add_location</span>
+                <span>
+                  {address.trim() ? (
+                    <><span className="font-medium text-slate-700 dark:text-slate-300">{address.trim()}</span>{SUFIJO_DOMICILIO}</>
+                  ) : (
+                    <>Se guardará como: [calle]{SUFIJO_DOMICILIO}</>
+                  )}
+                </span>
+              </p>
+              {geocoding && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                  <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
+                  Buscando ubicación en el mapa...
+                </p>
+              )}
               <FieldError message={fieldError("direccion_suministro")} />
             </div>
           </section>

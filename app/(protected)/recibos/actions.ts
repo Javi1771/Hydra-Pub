@@ -921,30 +921,26 @@ export async function obtenerDatosParaPDF(
 
   // Obtener password_temp usando adminClient (bypass RLS — profiles son privados por defecto)
   const passwordTempSet = new Set<string>();
+  const citizensWithProfile = new Set<string>(); // todos los que YA tienen perfil (password_temp true o false)
   if (citizenIds.length > 0) {
     const adminClient = createAdminClient();
-    const { data: pd, error: profilesError } = await adminClient
+    // Traer TODOS los perfiles para saber quién tiene perfil (sin filtrar por password_temp)
+    const { data: allProfiles } = await adminClient
       .from("profiles")
       .select("citizen_id, password_temp")
-      .in("citizen_id", citizenIds)
-      .eq("password_temp", true);
-    console.log(`[pdf] profilesData (password_temp=true): ${pd?.length ?? 0}`, profilesError ? `ERROR: ${profilesError.message}` : "ok",
-      JSON.stringify((pd ?? []).map((p: any) => ({ citizen_id: p.citizen_id?.slice(0,8) }))));
-    (pd ?? []).forEach((p: { citizen_id: string; password_temp: boolean }) => {
-      if (p.citizen_id) passwordTempSet.add(p.citizen_id);
+      .in("citizen_id", citizenIds);
+    (allProfiles ?? []).forEach((p: { citizen_id: string | null; password_temp: boolean | null }) => {
+      if (!p.citizen_id) return;
+      citizensWithProfile.add(p.citizen_id);
+      if (p.password_temp === true) passwordTempSet.add(p.citizen_id);
     });
   }
-  // Fallback: ciudadanos Excel sin perfil vinculado (citizen_id no en profiles aún)
-  const citizensWithProfile = new Set(
-    [...passwordTempSet].map(id => id) // ya contiene los que tienen password_temp=true
-  );
+  // Fallback: ciudadanos EXCEL que no tienen perfil vinculado todavía → tratar como password_temp
   (citizensData ?? []).forEach((c: { id: string; fuente?: string; folio?: string }) => {
     if (c.fuente === "EXCEL" && !citizensWithProfile.has(c.id)) {
-      console.log(`[pdf] fallback EXCEL sin perfil vinculado → citizen ${c.id.slice(0,8)} (${c.folio}) agregado a passwordTempSet`);
       passwordTempSet.add(c.id);
     }
   });
-  console.log(`[pdf] passwordTempSet final: ${passwordTempSet.size}`, [...passwordTempSet].map(id => id.slice(0,8)));
 
   const contratoMap: Record<string, { direccion_suministro: string | null; citizen_id: string }> = {};
   (contratosData ?? []).forEach((c: { id: string; direccion_suministro: string | null; citizen_id: string }) => {
