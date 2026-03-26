@@ -544,7 +544,7 @@ export async function obtenerSocioDetalle(id: string): Promise<SocioDetalle | nu
   const contratos = contratosResult.data ?? [];
   const contratoIds = contratos.map((c) => c.id);
 
-  let medidoresMap: Map<string, { numero_serie: string; lectura_inicial: number | null; ultima_lectura: number | null }> = new Map();
+  const medidoresMap: Map<string, { numero_serie: string; lectura_inicial: number | null; ultima_lectura: number | null }> = new Map();
   if (contratoIds.length > 0) {
     const { data: medidores } = await supabase
       .from("medidores")

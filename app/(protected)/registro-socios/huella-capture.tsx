@@ -193,7 +193,7 @@ export function HuellaCapture({ onCapture, onClear }: Props) {
                   Abre <strong>Zadig</strong> →{" "}
                   <kbd className="rounded bg-amber-100 px-1 dark:bg-amber-900/60">Options → List All Devices</kbd>.
                   Verifica que la entrada seleccionada sea <strong>exactamente</strong>{" "}
-                  "U.are.U 4500" (no "U.are.U 4500 Interface 0" u otra subinterfaz).
+                  &quot;U.are.U 4500&quot; (no &quot;U.are.U 4500 Interface 0&quot; u otra subinterfaz).
                   Si hay varias entradas, instala WinUSB en <strong>cada una</strong>.
                 </li>
                 <li>
@@ -205,7 +205,7 @@ export function HuellaCapture({ onCapture, onClear }: Props) {
               </ol>
               <p className="text-amber-600 dark:text-amber-400">
                 Si sigue fallando, copia el mensaje de error arriba y busca el número de interfaz
-                que aparece en el detalle (ej. "Interfaz 0", "Interfaz 1").
+                que aparece en el detalle (ej. &quot;Interfaz 0&quot;, &quot;Interfaz 1&quot;).
               </p>
             </div>
           )}

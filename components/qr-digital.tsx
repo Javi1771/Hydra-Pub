@@ -34,6 +34,7 @@ export function QRDigital({
       {/* Header con foto y datos */}
       <div className="flex w-full items-center gap-4">
         {photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={photoUrl}
             alt={citizenName}

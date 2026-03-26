@@ -17,23 +17,16 @@ interface SidebarShellProps {
 }
 
 export function SidebarShell({ usuario }: SidebarShellProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
 
   // Cerrar sidebar en mobile al navegar
-  const [prevPathname, setPrevPathname] = useState(pathname);
-  if (prevPathname !== pathname) {
-    setPrevPathname(pathname);
-    setMobileOpen(false);
-  }
-
-  // Auto-colapsar en tablet (768-1023px) para no ocupar espacio
   useEffect(() => {
-    if (window.innerWidth >= 768 && window.innerWidth < 1024) {
-      setCollapsed(true);
-    }
-  }, []);
+    setMobileOpen(false);
+  }, [pathname]);
 
   // Cerrar overlay al redimensionar a tablet/desktop
   useEffect(() => {

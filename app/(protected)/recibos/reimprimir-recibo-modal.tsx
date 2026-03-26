@@ -55,19 +55,18 @@ interface Props {
 }
 
 export default function ReimprimirReciboModal({ recibo, onClose }: Props) {
-  const [config,        setConfig]        = useState<ConfigPeriodo | null>(null);
-  const [loadingConfig, setLoadingConfig] = useState(false);
-  const [error,         setError]         = useState<string | null>(null);
-  const [isPending,     startTransition]  = useTransition();
+  const [{ config, loadingConfig, error }, setConfigState] = useState<{
+    config: ConfigPeriodo | null;
+    loadingConfig: boolean;
+    error: string | null;
+  }>({ config: null, loadingConfig: false, error: null });
+  const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     if (!recibo) return;
-    setConfig(null);
-    setError(null);
-    setLoadingConfig(true);
+    setConfigState({ config: null, loadingConfig: true, error: null });
     obtenerConfigPeriodo(recibo.periodo).then((cfg) => {
-      setConfig(cfg);
-      setLoadingConfig(false);
+      setConfigState({ config: cfg, loadingConfig: false, error: null });
     });
   }, [recibo]);
 
@@ -80,18 +79,18 @@ export default function ReimprimirReciboModal({ recibo, onClose }: Props) {
 
   function handleGenerar() {
     if (!config) return;
-    setError(null);
+    setConfigState((prev) => ({ ...prev, error: null }));
     startTransition(async () => {
       try {
         const datos = await obtenerDatosPDFPorId(recibo!.id);
         if (!datos) {
-          setError("No se encontraron datos para este recibo.");
+          setConfigState((prev) => ({ ...prev, error: "No se encontraron datos para este recibo." }));
           return;
         }
         await generarRecibosPDF([datos], configToPayload(config));
         onClose();
       } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : "Error al generar el PDF.");
+        setConfigState((prev) => ({ ...prev, error: e instanceof Error ? e.message : "Error al generar el PDF." }));
       }
     });
   }
