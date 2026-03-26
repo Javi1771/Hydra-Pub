@@ -70,10 +70,12 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
   useEffect(() => {
     if (userScroll.current) return;
     const i = items.indexOf(selected);
-    if (i >= 0) {
-      setVisualIdx(i);
-      snapTo(i, "smooth");
-    }
+    if (i < 0) return;
+    const el = ref.current;
+    // Already at the right position — skip snapTo to avoid setting snapping=true
+    if (el && Math.abs(el.scrollTop - i * ITEM_H) <= 1) return;
+    setVisualIdx(i);
+    snapTo(i, "smooth");
   }, [selected, items, snapTo]);
 
   // Settle: snap to nearest item and notify parent — used by scrollend AND debounce fallback
@@ -101,10 +103,8 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
     return () => el.removeEventListener("scrollend", settle);
   }, [settle]);
 
-  // Cancel in-progress programmatic snap the moment the user touches
-  const handlePointerDown = useCallback(() => {
-    snapping.current = false;
-  }, []);
+  // Cancel in-progress programmatic snap the moment the user interacts
+  const cancelSnap = useCallback(() => { snapping.current = false; }, []);
 
   const handleScroll = useCallback(() => {
     // Ignore scroll events caused by our own snapTo calls
@@ -140,7 +140,8 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
       <div
         ref={ref}
         onScroll={disabled ? undefined : handleScroll}
-        onPointerDown={disabled ? undefined : handlePointerDown}
+        onPointerDown={disabled ? undefined : cancelSnap}
+        onWheel={disabled ? undefined : cancelSnap}
         style={{
           height: (PAD * 2 + 1) * ITEM_H,
           overflowY: disabled ? "hidden" : "scroll",
