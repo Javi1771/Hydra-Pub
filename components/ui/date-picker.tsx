@@ -43,15 +43,26 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
   const ref        = useRef<HTMLDivElement>(null);
   const bounce     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userScroll = useRef(false);
+  // Tracks programmatic scrollTo so we ignore the scroll events it generates
+  const snapping   = useRef(false);
 
-  const scrollTo = useCallback((idx: number, behavior: ScrollBehavior = "smooth") => {
-    ref.current?.scrollTo({ top: idx * ITEM_H, behavior });
+  // Live visual index — updates during scroll without waiting for onSelect to propagate
+  const [visualIdx, setVisualIdx] = useState(() => Math.max(0, items.indexOf(selected)));
+
+  const snapTo = useCallback((idx: number, behavior: ScrollBehavior = "smooth") => {
+    const el = ref.current;
+    if (!el) return;
+    if (behavior === "smooth") snapping.current = true;
+    el.scrollTo({ top: idx * ITEM_H, behavior });
+    if (behavior === "instant") snapping.current = false;
   }, []);
 
   // Instant scroll on mount
   useEffect(() => {
     const i = items.indexOf(selected);
-    if (i >= 0) scrollTo(i, "instant" as ScrollBehavior);
+    const idx = i >= 0 ? i : 0;
+    setVisualIdx(idx);
+    snapTo(idx, "instant" as ScrollBehavior);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -59,25 +70,62 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
   useEffect(() => {
     if (userScroll.current) return;
     const i = items.indexOf(selected);
-    if (i >= 0) scrollTo(i, "smooth");
-  }, [selected, items, scrollTo]);
+    if (i >= 0) {
+      setVisualIdx(i);
+      snapTo(i, "smooth");
+    }
+  }, [selected, items, snapTo]);
+
+  // Settle: snap to nearest item and notify parent — used by scrollend AND debounce fallback
+  const settle = useCallback(() => {
+    if (bounce.current) { clearTimeout(bounce.current); bounce.current = null; }
+    userScroll.current = false;
+    snapping.current   = false;
+    const el = ref.current;
+    if (!el) return;
+    const raw     = Math.round(el.scrollTop / ITEM_H);
+    const clamped = Math.max(0, Math.min(raw, items.length - 1));
+    setVisualIdx(clamped);
+    if (Math.abs(el.scrollTop - clamped * ITEM_H) > 1) {
+      snapping.current = true;
+      el.scrollTo({ top: clamped * ITEM_H, behavior: "smooth" });
+    }
+    if (items[clamped] !== selected) onSelect(items[clamped]);
+  }, [items, selected, onSelect]);
+
+  // scrollend fires once inertia/momentum fully stops — primary settle trigger
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.addEventListener("scrollend", settle);
+    return () => el.removeEventListener("scrollend", settle);
+  }, [settle]);
+
+  // Cancel in-progress programmatic snap the moment the user touches
+  const handlePointerDown = useCallback(() => {
+    snapping.current = false;
+  }, []);
 
   const handleScroll = useCallback(() => {
+    // Ignore scroll events caused by our own snapTo calls
+    if (snapping.current) return;
     userScroll.current = true;
+
+    // Update visual index in real-time so text sizes animate during scroll
+    const el = ref.current;
+    if (el) {
+      const raw = Math.round(el.scrollTop / ITEM_H);
+      setVisualIdx(Math.max(0, Math.min(raw, items.length - 1)));
+    }
+
+    // Debounce fallback for browsers without scrollend support (220ms > typical momentum)
     if (bounce.current) clearTimeout(bounce.current);
     bounce.current = setTimeout(() => {
-      userScroll.current = false;
-      const el = ref.current;
-      if (!el) return;
-      const raw     = Math.round(el.scrollTop / ITEM_H);
-      const clamped = Math.max(0, Math.min(raw, items.length - 1));
-      scrollTo(clamped, "smooth");
-      if (items[clamped] !== selected) onSelect(items[clamped]);
-    }, 100);
-  }, [items, selected, onSelect, scrollTo]);
+      if (userScroll.current) settle();
+    }, 220);
+  }, [items.length, settle]);
 
   const fmt = format ?? ((v: number) => String(v).padStart(2, "0"));
-  const selIdx = items.indexOf(selected);
 
   return (
     <div className={cn("relative", flex)}>
@@ -92,6 +140,7 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
       <div
         ref={ref}
         onScroll={disabled ? undefined : handleScroll}
+        onPointerDown={disabled ? undefined : handlePointerDown}
         style={{
           height: (PAD * 2 + 1) * ITEM_H,
           overflowY: disabled ? "hidden" : "scroll",
@@ -102,11 +151,17 @@ function SpinnerColumn({ items, selected, onSelect, format, disabled, fadeBg, fl
       >
         <div style={{ height: PAD * ITEM_H }} />
         {items.map((val, i) => {
-          const dist = Math.abs(i - selIdx);
+          const dist = Math.abs(i - visualIdx);
           return (
             <div
               key={val}
-              onClick={() => { if (!disabled) { scrollTo(i, "smooth"); onSelect(val); } }}
+              onClick={() => {
+                if (!disabled) {
+                  setVisualIdx(i);
+                  snapTo(i, "smooth");
+                  onSelect(val);
+                }
+              }}
               style={{ height: ITEM_H, scrollSnapAlign: "start" }}
               className={cn(
                 "relative z-20 flex items-center justify-center select-none cursor-pointer transition-all duration-150",
