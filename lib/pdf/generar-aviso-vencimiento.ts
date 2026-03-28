@@ -1,10 +1,11 @@
 /**
  * lib/pdf/generar-aviso-vencimiento.ts
  *
- * Genera un aviso de vencimiento en rojo (~80mm) para cooperaciones
- * pendientes o vencidas. Diseño diferenciado del ticket de pago verde:
- * - Franja roja superior
- * - Encabezado "AVISO DE PAGO" en rojo
+ * Genera un aviso de pago (~80mm) para cooperaciones pendientes, parciales o vencidas.
+ * Color diferenciado por estado:
+ *   parcial  → azul  (pago parcial registrado, queda saldo)
+ *   vencido  → rojo  (fecha límite superada)
+ *   pendiente → rojo (sin pagos aún)
  * - Desglose de adeudo (cooperación + multas si aplica)
  * - Instrucción de pago al pie
  */
@@ -56,6 +57,32 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
   const nombreLines   = wordWrap(datos.socio_nombre, fontB, 7, INNER_W * 0.55);
   const lineas        = datos.lineas_desglose ?? [];
   const esVencido     = datos.estado === "vencido";
+  const esParcial     = datos.estado === "parcial";
+
+  // Paleta de color según estado: parcial → azul, vencido/pendiente → rojo
+  const C = esParcial ? {
+    banner:      [0.08, 0.35, 0.75] as [number,number,number],
+    bannerDark:  [0.05, 0.22, 0.55] as [number,number,number],
+    bannerDot:   [0.45, 0.70, 0.95] as [number,number,number],
+    bannerText:  [0.80, 0.90, 1.00] as [number,number,number],
+    accent:      [0.08, 0.35, 0.75] as [number,number,number],
+    accentLight: [0.93, 0.96, 1.00] as [number,number,number],
+    accentBorder:[0.20, 0.50, 0.88] as [number,number,number],
+    label:       [0.08, 0.30, 0.70] as [number,number,number],
+    amount:      [0.06, 0.28, 0.68] as [number,number,number],
+    stripe:      [0.10, 0.40, 0.80] as [number,number,number],
+  } : {
+    banner:      [0.75, 0.08, 0.08] as [number,number,number],
+    bannerDark:  [0.55, 0.04, 0.04] as [number,number,number],
+    bannerDot:   [0.90, 0.55, 0.55] as [number,number,number],
+    bannerText:  [1.00, 0.80, 0.80] as [number,number,number],
+    accent:      [0.75, 0.08, 0.08] as [number,number,number],
+    accentLight: [0.99, 0.94, 0.94] as [number,number,number],
+    accentBorder:[0.80, 0.20, 0.20] as [number,number,number],
+    label:       [0.65, 0.05, 0.05] as [number,number,number],
+    amount:      [0.72, 0.05, 0.05] as [number,number,number],
+    stripe:      [0.75, 0.08, 0.08] as [number,number,number],
+  };
 
   // Altura estimada
   const desgloseLineCount = lineas.reduce((acc, l) => {
@@ -131,20 +158,23 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
     });
   }
 
-  // ── Banner rojo superior ──────────────────────────────────────────────────
+  // ── Banner superior ───────────────────────────────────────────────────────
 
   const banH = LINE_H * 5 + 6;
-  rect(0, PAGE_H - banH, PAGE_W, banH, [0.75, 0.08, 0.08]);
-  rect(0, PAGE_H - banH, PAGE_W, 3, [0.55, 0.04, 0.04]); // franja oscura arriba
+  rect(0, PAGE_H - banH, PAGE_W, banH, C.banner);
+  rect(0, PAGE_H - banH, PAGE_W, 3, C.bannerDark);
 
   nlPx(4);
   text("AVISO DE PAGO", {
     size: 11, bold: true, center: true, color: [1, 1, 1],
   });
   nl(1.1);
-  text(esVencido ? "Cooperacion VENCIDA — Pago urgente requerido" : "Cooperacion pendiente de pago", {
-    size: 6.5, center: true, color: [1, 0.80, 0.80],
-  });
+  text(
+    esVencido  ? "Cooperacion VENCIDA — Pago urgente requerido" :
+    esParcial  ? "Cooperacion con pago parcial — Saldo pendiente" :
+                 "Cooperacion pendiente de pago",
+    { size: 6.5, center: true, color: C.bannerText }
+  );
   nl(1.0);
 
   // Separador punteado
@@ -152,13 +182,13 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
   for (let ix = MARGIN; ix < PAGE_W - MARGIN; ix += 5) {
     page.drawLine({
       start: { x: ix, y: sepY }, end: { x: ix + 2.5, y: sepY },
-      thickness: 0.7, color: rgb(0.9, 0.55, 0.55),
+      thickness: 0.7, color: rgb(C.bannerDot[0], C.bannerDot[1], C.bannerDot[2]),
     });
   }
   nl(1.0);
 
   text("Favor de pasar a regularizar su situacion.", {
-    size: 6.5, center: true, color: [1, 0.82, 0.82],
+    size: 6.5, center: true, color: C.bannerText,
   });
   nl(1.2);
 
@@ -193,8 +223,8 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
   nl(0.95);
 
   if (datos.fecha_vencimiento) {
-    text("Fecha limite:", { size: 7, bold: true, color: [0.75, 0.08, 0.08] });
-    text(san(datos.fecha_vencimiento), { size: 7, right: true, color: [0.75, 0.08, 0.08] });
+    text("Fecha limite:", { size: 7, bold: true, color: C.accent });
+    text(san(datos.fecha_vencimiento), { size: 7, right: true, color: C.accent });
     nl(0.8);
   }
 
@@ -243,16 +273,16 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
   const cajaY = y - cajaH + LINE_H * 0.9;
   page.drawRectangle({
     x: MARGIN - 2, y: cajaY - 2, width: INNER_W + 4, height: cajaH + 4,
-    color: rgb(0.99, 0.94, 0.94),
-    borderColor: rgb(0.80, 0.20, 0.20),
+    color: rgb(C.accentLight[0], C.accentLight[1], C.accentLight[2]),
+    borderColor: rgb(C.accentBorder[0], C.accentBorder[1], C.accentBorder[2]),
     borderWidth: 0.8,
   });
 
   text("SALDO A PAGAR:", {
-    size: 7.5, bold: true, color: [0.65, 0.05, 0.05],
+    size: 7.5, bold: true, color: C.label,
   });
   text(`$${datos.saldo_pendiente.toFixed(2)}`, {
-    size: 13, bold: true, right: true, color: [0.72, 0.05, 0.05],
+    size: 13, bold: true, right: true, color: C.amount,
   });
   nl(1.3);
 
@@ -273,8 +303,8 @@ async function buildAvisoPDF(datos: DatosAvisoVencimiento): Promise<PDFDocument>
     { size: 6, center: true, color: [0.65, 0.65, 0.65] }
   );
 
-  // Franja inferior roja
-  rect(0, 0, PAGE_W, 4, [0.75, 0.08, 0.08]);
+  // Franja inferior decorativa
+  rect(0, 0, PAGE_W, 4, C.stripe);
 
   return doc;
 }

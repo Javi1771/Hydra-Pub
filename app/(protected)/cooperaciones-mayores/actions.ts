@@ -141,7 +141,8 @@ export async function obtenerCooperacionesMayores(): Promise<CooperacionMayor[]>
   const { data: sociosRows } = await supabase
     .from("cooperacion_socios")
     .select("concepto_id, estado, monto_total, monto_pagado")
-    .in("concepto_id", conceptoIds);
+    .in("concepto_id", conceptoIds)
+    .limit(100000);
 
   const resumenMap: Record<string, {
     total_socios: number;

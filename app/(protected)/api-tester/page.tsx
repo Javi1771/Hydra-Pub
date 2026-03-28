@@ -597,6 +597,40 @@ export default function ApiTesterPage() {
           subtitle="Cooperaciones grandes (≥ $1,000) asignadas al ciudadano. Las pequeñas vienen incluidas en el recibo de agua."
         />
 
+        {/* Multas — referencia rápida */}
+        <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 p-4 space-y-2">
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[15px] text-violet-500">info</span>
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">Campo multa_info en la respuesta</span>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Cuando una cooperación tiene un concepto de multa asociado (<code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">MULTA-&#123;CLAVE&#125;</code>), la respuesta incluye:
+          </p>
+          <pre className="text-[11px] bg-slate-950 text-slate-200 rounded-lg p-3 overflow-x-auto">{`"multa_info": {
+  "tipo": "unica" | "fija" | "incremental",
+  "monto_base": 400,        // precio del concepto multa
+  "meses_retraso": 7,       // meses desde fecha_fin hasta hoy
+  "monto_calculado": 2800   // total según tipo:
+                            //  unica:       = monto_base (siempre)
+                            //  fija:        = base × meses
+                            //  incremental: = base × n×(n+1)/2
+}`}</pre>
+          <div className="grid grid-cols-3 gap-2 text-[10px]">
+            <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2">
+              <span className="font-bold text-slate-600 dark:text-slate-300">unica</span>
+              <p className="text-slate-400 mt-0.5">$500 siempre, sin importar cuántos meses.</p>
+            </div>
+            <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2">
+              <span className="font-bold text-slate-600 dark:text-slate-300">fija</span>
+              <p className="text-slate-400 mt-0.5">$400 × 7 meses = $2,800</p>
+            </div>
+            <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2">
+              <span className="font-bold text-slate-600 dark:text-slate-300">incremental</span>
+              <p className="text-slate-400 mt-0.5">$200+$400+$600 = $1,200 (3 meses)</p>
+            </div>
+          </div>
+        </div>
+
         {/* 8. Ver cooperaciones */}
         <Card>
           <div className="flex items-center gap-2">
@@ -604,7 +638,7 @@ export default function ApiTesterPage() {
             <code className="text-xs text-slate-600 dark:text-slate-300">/api/ciudadanos/me/cooperaciones</code>
           </div>
           <p className="text-xs text-slate-400">
-            Por defecto muestra las activas (pendiente, parcial y vencida). Cambia el estado para ver el historial completo.
+            Por defecto muestra las activas (pendiente + parcial). Las vencidas también incluyen <code className="bg-slate-100 dark:bg-slate-800 px-1 rounded">multa_info</code> calculada al momento.
           </p>
           <ContratoActivo id={contratoId} />
           <Sel label="Estado" value={coopEstado} onChange={setCoopEstado} options={[
@@ -612,7 +646,7 @@ export default function ApiTesterPage() {
             { value: "pendiente",  label: "Pendiente" },
             { value: "parcial",    label: "Parcial" },
             { value: "completado", label: "Completada" },
-            { value: "vencido",    label: "Vencida" },
+            { value: "vencido",    label: "Vencida (incluye multa_info calculada)" },
           ]} />
           <Button onClick={doCooperaciones} disabled={!token || coopBusy}>
             {coopBusy ? spinner : run} Ver cooperaciones

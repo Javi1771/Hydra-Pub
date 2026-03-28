@@ -9,6 +9,7 @@ export const conceptosCargo = pgTable('conceptos_cargo', {
   activo: boolean('activo').notNull().default(true),
   duracionMeses: integer('duracion_meses'),
   fechaInicioCobro: date('fecha_inicio_cobro'),
+  tipoMulta: text('tipo_multa').notNull().default('unica'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

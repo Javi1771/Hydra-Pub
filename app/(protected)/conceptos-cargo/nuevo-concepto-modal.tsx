@@ -52,7 +52,7 @@ export default function NuevoConceptoModal({
   const [conceptoCreado, setConceptoCreado]        = useState<ConceptoCreado | null>(null);
   const [multaRespuesta, setMultaRespuesta]        = useState<"si" | "no" | null>(null);
   const [multaMonto, setMultaMonto]                = useState("");
-  const [multaTipo, setMultaTipo]                  = useState<"fija" | "mensual">("fija");
+  const [multaTipo, setMultaTipo]                  = useState<"unica" | "fija" | "incremental">("unica");
   const [multaError, setMultaError]                = useState<string | null>(null);
   const [multaPending, startMultaTransition]       = useTransition();
 
@@ -71,7 +71,7 @@ export default function NuevoConceptoModal({
     setConceptoCreado(null);
     setMultaRespuesta(null);
     setMultaMonto("");
-    setMultaTipo("fija");
+    setMultaTipo("unica");
     setMultaError(null);
   }
 
@@ -235,7 +235,37 @@ export default function NuevoConceptoModal({
                 {/* Tipo de multa */}
                 <div>
                   <Label>Tipo de multa</Label>
-                  <div className="grid grid-cols-2 gap-3 mt-2">
+                  <div className="grid grid-cols-3 gap-3 mt-2">
+                    {/* Única */}
+                    <button
+                      type="button"
+                      onClick={() => setMultaTipo("unica")}
+                      className={`rounded-xl border-2 p-3 text-left transition-all ${
+                        multaTipo === "unica"
+                          ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20"
+                          : "border-slate-200 dark:border-slate-700 hover:border-amber-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`material-symbols-outlined text-[18px] ${
+                          multaTipo === "unica" ? "text-amber-600" : "text-slate-400"
+                        }`}>
+                          bolt
+                        </span>
+                        <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                          Única
+                        </span>
+                        {multaTipo === "unica" && (
+                          <span className="material-symbols-outlined text-[16px] text-amber-500 ml-auto">
+                            check_circle
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        Se cobra una sola vez sin importar los meses
+                      </p>
+                    </button>
+                    {/* Fija */}
                     <button
                       type="button"
                       onClick={() => setMultaTipo("fija")}
@@ -247,9 +277,7 @@ export default function NuevoConceptoModal({
                     >
                       <div className="flex items-center gap-2 mb-1">
                         <span className={`material-symbols-outlined text-[18px] ${
-                          multaTipo === "fija"
-                            ? "text-amber-600"
-                            : "text-slate-400"
+                          multaTipo === "fija" ? "text-amber-600" : "text-slate-400"
                         }`}>
                           payments
                         </span>
@@ -263,44 +291,45 @@ export default function NuevoConceptoModal({
                         )}
                       </div>
                       <p className="text-xs text-slate-500">
-                        Monto único por omisión de pago
+                        Mismo monto por cada mes de retraso
                       </p>
                     </button>
+                    {/* Incremental */}
                     <button
                       type="button"
-                      onClick={() => setMultaTipo("mensual")}
+                      onClick={() => setMultaTipo("incremental")}
                       className={`rounded-xl border-2 p-3 text-left transition-all ${
-                        multaTipo === "mensual"
+                        multaTipo === "incremental"
                           ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20"
                           : "border-slate-200 dark:border-slate-700 hover:border-amber-300"
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-1">
                         <span className={`material-symbols-outlined text-[18px] ${
-                          multaTipo === "mensual"
-                            ? "text-amber-600"
-                            : "text-slate-400"
+                          multaTipo === "incremental" ? "text-amber-600" : "text-slate-400"
                         }`}>
-                          calendar_month
+                          trending_up
                         </span>
                         <span className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                          Mensual
+                          Incremental
                         </span>
-                        {multaTipo === "mensual" && (
+                        {multaTipo === "incremental" && (
                           <span className="material-symbols-outlined text-[16px] text-amber-500 ml-auto">
                             check_circle
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-slate-500">
-                        Se acumula cada mes de retraso
+                        Crece acumulativamente mes a mes
                       </p>
                     </button>
                   </div>
                   <p className="mt-1.5 text-xs text-slate-400">
-                    {multaTipo === "fija"
-                      ? "Se cobra una vez si el socio no paga en el plazo acordado."
-                      : "Se cobra el mismo monto por cada mes adicional de retraso."}
+                    {multaTipo === "unica"
+                      ? "Total = monto base (sin importar cuántos meses pasen)."
+                      : multaTipo === "fija"
+                      ? "Total = monto base × meses de retraso."
+                      : "Total = monto base × n×(n+1)/2 — crece más rápido con el tiempo."}
                   </p>
                 </div>
 

@@ -101,6 +101,16 @@ const FILTROS: { key: FiltroEstado; label: string; icon: string; color: string; 
 
 const PAGE_SIZE = 5;
 
+function mesesDeRetraso(fechaFin: string | null): number {
+  if (!fechaFin) return 0;
+  const fin = new Date(fechaFin);
+  const hoy = new Date();
+  return Math.max(0, Math.floor(
+    (hoy.getFullYear() - fin.getFullYear()) * 12 +
+    (hoy.getMonth() - fin.getMonth())
+  ));
+}
+
 const TIPO_CONCEPTO_COLOR: Record<string, string> = {
   cooperacion: "text-teal-600 dark:text-teal-400",
   multa:       "text-red-500 dark:text-red-400",
@@ -384,6 +394,7 @@ function SociosPanel({
                 const pendiente    = Math.round((Number(socio.monto_total) - Number(socio.monto_pagado)) * 100) / 100;
                 const isPagado     = socio.estado === "completado";
                 const isPrinting   = printingId === socio.id;
+                const meses        = !isPagado ? mesesDeRetraso(socio.fecha_fin) : 0;
                 const isExpanded   = expandedSocio === socio.id;
                 const desglose     = desgloses[socio.id];
                 const tieneMultas  = desglose && desglose !== "loading" &&
@@ -440,8 +451,21 @@ function SociosPanel({
                           {ESTADO_LABELS[socio.estado]}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-4 text-xs text-slate-500 dark:text-slate-400">
-                        {formatFecha(socio.fecha_fin)}
+                      <td className="py-2.5 pr-4 text-xs">
+                        <span className="block text-slate-500 dark:text-slate-400">
+                          {formatFecha(socio.fecha_fin)}
+                        </span>
+                        {!isPagado && meses > 0 && (
+                          <span className="flex items-center gap-0.5 text-[10px] font-medium text-red-500 dark:text-red-400 mt-0.5">
+                            <span className="material-symbols-outlined text-[11px]">timer</span>
+                            {meses === 1 ? "1 mes de retraso" : `${meses} meses de retraso`}
+                          </span>
+                        )}
+                        {!isPagado && meses === 0 && socio.fecha_fin && new Date(socio.fecha_fin) > new Date() && (
+                          <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 block">
+                            Al corriente
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5" onClick={(e) => e.stopPropagation()}>
                         {isPagado ? (
@@ -474,6 +498,8 @@ function SociosPanel({
                               className={`h-8 px-3 text-xs gap-1 ${
                                 socio.estado === "vencido"
                                   ? "border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                  : socio.estado === "parcial"
+                                  ? "border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30"
                                   : "border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400"
                               }`}
                               onClick={() => handleImprimirAviso(socio)}

@@ -354,13 +354,17 @@ export interface CrearMultaInput {
   clave_cooperacion:       string;
   descripcion_cooperacion: string;
   precio:                  number;
-  tipo_multa:              "fija" | "mensual";
+  /**
+   * Comportamiento de la multa cuando la cooperación está vencida:
+   *   unica       → se cobra el monto una sola vez, independientemente de los meses
+   *   fija        → cada mes de retraso suma el mismo monto (total = precio × meses)
+   *   incremental → cada mes el cargo crece (total = precio × n×(n+1)/2)
+   */
+  tipo_multa: "unica" | "fija" | "incremental";
 }
 
 /**
  * Crea un concepto de multa asociado a una cooperación mayor.
- * - tipo_multa = "fija"    → duracion_meses NULL  (multa por omisión, monto fijo único)
- * - tipo_multa = "mensual" → duracion_meses = 1   (se acumula cada mes de retraso)
  * Clave: MULTA-{clave_cooperacion}
  */
 export async function crearMultaCooperacion(
@@ -370,16 +374,21 @@ export async function crearMultaCooperacion(
     return { success: false, error: "Datos de multa inválidos." };
   }
 
-  const supabase  = await createClient();
-  const clave     = `MULTA-${input.clave_cooperacion.toUpperCase()}`;
+  const supabase    = await createClient();
+  const clave       = `MULTA-${input.clave_cooperacion.toUpperCase()}`;
   const descripcion = `Multa por retraso — ${input.descripcion_cooperacion}`;
+
+  // duracion_meses=1 para fija/incremental (indica que es periódica);
+  // null para única (no tiene periodicidad).
+  const duracion_meses = input.tipo_multa === "unica" ? null : 1;
 
   const { error } = await supabase.from("conceptos_cargo").insert({
     clave,
     descripcion,
     tipo:               "multa",
     precio:             input.precio,
-    duracion_meses:     input.tipo_multa === "mensual" ? 1 : null,
+    tipo_multa:         input.tipo_multa,
+    duracion_meses,
     fecha_inicio_cobro: null,
   });
 

@@ -70,10 +70,73 @@ export function getTipoColor(tipo: string): string {
 
 // ─── Interfaces de Dominio ────────────────────────────────────────────────────
 
+// ─── Tipos de multa por retraso ───────────────────────────────────────────────
+
+/**
+ * Comportamiento de la multa cuando una cooperación está vencida.
+ *
+ *   unica       → Se cobra el monto configurado una sola vez sin importar
+ *                 cuántos meses lleve de retraso.
+ *
+ *   fija        → Cada mes de retraso acumula el mismo monto.
+ *                 Total = precio_base × meses_retraso
+ *
+ *   incremental → Cada mes el cargo crece (mes 1: 1×base, mes 2: 2×base…).
+ *                 Total = precio_base × (n × (n+1) / 2)
+ */
+export const TIPOS_MULTA = ["unica", "fija", "incremental"] as const;
+export type TipoMulta = (typeof TIPOS_MULTA)[number];
+
+export const MULTA_LABELS: Record<TipoMulta, string> = {
+  unica:       "Única (monto fijo, se cobra una vez)",
+  fija:        "Fija mensual (mismo cargo cada mes)",
+  incremental: "Incremental (el cargo crece cada mes)",
+};
+
+export const MULTA_ICONS: Record<TipoMulta, string> = {
+  unica:       "check_circle",
+  fija:        "event_repeat",
+  incremental: "trending_up",
+};
+
+/**
+ * Calcula el monto total acumulado de multa dado el tipo, el precio base
+ * del concepto y los meses de retraso.
+ *
+ * @param tipoMulta  - 'unica' | 'fija' | 'incremental'
+ * @param base       - precio del concepto multa (número)
+ * @param meses      - meses de retraso (entero ≥ 0)
+ * @returns monto total de multa a cobrar
+ *
+ * Ejemplos con base=$200:
+ *   unica,       3 meses → $200        (siempre igual)
+ *   fija,        3 meses → $600        (200×3)
+ *   incremental, 3 meses → $1,200      (200×1 + 200×2 + 200×3 = 200×6)
+ */
+export function calcularMontoMulta(
+  tipoMulta: string,
+  base: number,
+  meses: number,
+): number {
+  const n = Math.max(0, Math.floor(meses));
+  if (n === 0) return 0;
+  switch (tipoMulta as TipoMulta) {
+    case "unica":
+      return base;
+    case "fija":
+      return base * n;
+    case "incremental":
+      return base * ((n * (n + 1)) / 2);
+    default:
+      return base;
+  }
+}
+
 /**
  * Refleja la fila de la tabla `conceptos_cargo` en Supabase.
  * `precio` viene como string desde Postgres (tipo NUMERIC).
  * `tipo` es TEXT libre — puede ser predefinido o personalizado.
+ * `tipo_multa` solo es relevante cuando `tipo = 'multa'`.
  */
 export interface ConceptoCargo {
   id: string;
@@ -84,6 +147,7 @@ export interface ConceptoCargo {
   activo: boolean;
   duracion_meses: number | null;
   fecha_inicio_cobro: string | null;
+  tipo_multa: TipoMulta;
   created_at: string;
   updated_at: string;
 }

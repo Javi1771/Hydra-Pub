@@ -19,7 +19,13 @@
  *     cooperaciones: [{
  *       cooperacion_socio_id, concepto_clave, descripcion,
  *       monto_total, monto_pagado, monto_pendiente,
- *       fecha_inicio, fecha_fin, estado
+ *       fecha_inicio, fecha_fin, estado,
+ *       multa_info?: {        // presente si existe concepto MULTA-{clave}
+ *         tipo,              // 'unica' | 'fija' | 'incremental'
+ *         monto_base,        // precio base del concepto multa
+ *         meses_retraso,     // meses desde fecha_fin hasta hoy
+ *         monto_calculado    // total de multa según tipo y meses
+ *       }
  *     }]
  *   }
  */
@@ -32,6 +38,7 @@ import {
   ciudadanoError,
   ciudadanoOk,
 } from "../../_lib/auth";
+import { calcularMontoMulta } from "@/types/finance";
 
 export async function GET(request: NextRequest) {
   const { ctx, error } = await validateCitizenToken(request);
@@ -86,16 +93,52 @@ export async function GET(request: NextRequest) {
     if (estado_param) {
       query = query.eq("estado", estado_param);
     } else {
-      // Por defecto: solo las activas (pendiente o parcialmente pagadas)
       query = query.in("estado", ["pendiente", "parcial"]);
     }
 
     const { data: coopsRaw, error: coopsError } = await query;
     if (coopsError) return ciudadanoError(coopsError.message, 500);
 
+    // Buscar conceptos multa asociados por convención MULTA-{clave}
+    const claves = (coopsRaw ?? []).map((cs: any) => `MULTA-${cs.conceptos_cargo?.clave}`);
+    const { data: multas } = claves.length
+      ? await supabase
+          .from("conceptos_cargo")
+          .select("clave, precio, tipo_multa")
+          .in("clave", claves)
+          .eq("tipo", "multa")
+          .eq("activo", true)
+      : { data: [] };
+
+    const multaMap: Record<string, { precio: string; tipo_multa: string }> = {};
+    for (const m of (multas ?? [])) {
+      multaMap[(m as any).clave] = { precio: (m as any).precio, tipo_multa: (m as any).tipo_multa };
+    }
+
+    const hoy = new Date();
+
     const cooperaciones = (coopsRaw ?? []).map((cs: any) => {
       const concepto  = cs.conceptos_cargo;
       const pendiente = Math.round((Number(cs.monto_total) - Number(cs.monto_pagado)) * 100) / 100;
+      const multaKey  = `MULTA-${concepto?.clave}`;
+      const multa     = multaMap[multaKey];
+
+      let multa_info: Record<string, unknown> | null = null;
+      if (multa && cs.fecha_fin) {
+        const fechaFin     = new Date(cs.fecha_fin);
+        const mesesRetraso = Math.max(0, Math.floor(
+          (hoy.getFullYear() - fechaFin.getFullYear()) * 12 +
+          (hoy.getMonth() - fechaFin.getMonth())
+        ));
+        const montoMulta = calcularMontoMulta(multa.tipo_multa, Number(multa.precio), mesesRetraso);
+        multa_info = {
+          tipo:            multa.tipo_multa,
+          monto_base:      Number(multa.precio),
+          meses_retraso:   mesesRetraso,
+          monto_calculado: montoMulta,
+        };
+      }
+
       return {
         cooperacion_socio_id: cs.id,
         concepto_clave:       concepto?.clave        ?? null,
@@ -106,6 +149,7 @@ export async function GET(request: NextRequest) {
         fecha_inicio:         cs.fecha_inicio ?? null,
         fecha_fin:            cs.fecha_fin    ?? null,
         estado:               cs.estado,
+        ...(multa_info ? { multa_info } : {}),
       };
     });
 
